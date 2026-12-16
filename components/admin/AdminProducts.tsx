@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   ImagePlus,
   Loader2,
+  Minus,
   Pencil,
   Plus,
   RotateCcw,
@@ -499,6 +500,7 @@ export default function AdminProducts({
   const [modal, setModal] = useState<Modal>(initial.add ? { mode: "add" } : null);
   const [reloadKey, setReloadKey] = useState(0);
   const [toast, setToast] = useState("");
+  const [adjustingId, setAdjustingId] = useState<number | null>(null);
   const prevQ = useRef(initial.q);
 
   // Debounced search text -> filters.
@@ -602,6 +604,31 @@ export default function AdminProducts({
       setReloadKey((k) => k + 1);
     } catch {
       setToast("Connection problem. Please try again.");
+    }
+  }
+
+  async function adjustStock(p: AdminProduct, delta: -1 | 1) {
+    if (adjustingId !== null) return;
+    setAdjustingId(p.id);
+    try {
+      const res = await fetch(`/api/admin/products/${p.id}/stock`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delta }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setToast(json.error || `Could not adjust stock for ${p.name}.`);
+        setReloadKey((k) => k + 1);
+        return;
+      }
+      setToast(`${p.name}: ${formatNumber(json.product.stock)} ${json.product.unit} in stock.`);
+      setReloadKey((k) => k + 1);
+    } catch {
+      setToast(`Connection problem while adjusting ${p.name}. Stock will refresh.`);
+      setReloadKey((k) => k + 1);
+    } finally {
+      setAdjustingId(null);
     }
   }
 
@@ -751,7 +778,29 @@ export default function AdminProducts({
                   <td className="max-w-[140px] px-4 py-3"><p className="truncate text-[13px] text-slate-700" title={p.brands.join(", ")}>{p.brands.join(", ")}</p></td>
                   <td className="whitespace-nowrap px-4 py-3"><span className="chip border border-slate-200 bg-slate-50 text-slate-600">{p.categoryName}</span></td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
-                    <span className={`chip border font-bold ${stockTone(p)}`}>{formatNumber(p.stock)}</span>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => adjustStock(p, -1)}
+                        disabled={adjustingId !== null || p.stock <= 0}
+                        className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-ember-300 hover:bg-ember-50 hover:text-ember-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        title={`Remove one ${p.unit}`}
+                        aria-label={`Remove one ${p.name} from stock`}
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className={`chip min-w-10 justify-center border font-bold ${stockTone(p)}`} aria-live="polite">
+                        {adjustingId === p.id ? <Loader2 className="h-3 w-3 animate-spin" /> : formatNumber(p.stock)}
+                      </span>
+                      <button
+                        onClick={() => adjustStock(p, 1)}
+                        disabled={adjustingId !== null}
+                        className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        title={`Add one ${p.unit}`}
+                        aria-label={`Add one ${p.name} to stock`}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right text-[13px] text-slate-700">{p.cost ? Number(p.cost).toFixed(2) : "—"}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right text-[13px] text-slate-700">{p.sellingPrice ? Number(p.sellingPrice).toFixed(2) : <span className="text-slate-300">—</span>}</td>
