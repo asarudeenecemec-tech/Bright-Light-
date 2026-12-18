@@ -37,6 +37,9 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
   const canReturn = items.some((it) => (it.remaining_qty || 0) > 0);
   const refundTotal = returns.reduce((s, r) => s + Number(r.refund_total || 0), 0);
   const netTotal = Math.max(0, Number(invoice.total) - refundTotal);
+  const vatRate = Number(invoice.vat_rate || 0);
+  const taxableAmount = Number(invoice.taxable_amount || 0);
+  const vatAmount = Number(invoice.vat_amount || 0);
 
   return (
     <div className="space-y-5">
@@ -86,7 +89,9 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
               </p>
             </div>
             <div className="sm:text-right">
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/40">Tax invoice / Receipt</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/40">
+                {vatRate > 0 ? `Tax invoice · VAT ${vatRate}%` : "Receipt"}
+              </p>
               <p className="mt-1 font-mono text-2xl font-bold text-white">{invoice.invoice_no}</p>
               <p className="mt-1 text-xs text-white/60">{formatDateTime(invoice.created_at)}</p>
               <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white/80">
@@ -180,15 +185,29 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
           </div>
           <div className="sm:justify-self-end sm:pl-8">
             <dl className="w-full space-y-2 text-sm sm:min-w-[260px]">
-              <div className="flex justify-between gap-8 text-slate-600">
-                <dt>Subtotal</dt>
-                <dd className="font-semibold text-navy-950">{formatAED(invoice.subtotal)}</dd>
-              </div>
+              {(vatRate === 0 || Number(invoice.discount) > 0) && (
+                <div className="flex justify-between gap-8 text-slate-600">
+                  <dt>Subtotal</dt>
+                  <dd className="font-semibold text-navy-950">{formatAED(invoice.subtotal)}</dd>
+                </div>
+              )}
               {Number(invoice.discount) > 0 && (
                 <div className="flex justify-between gap-8 text-slate-600">
                   <dt>Discount</dt>
                   <dd className="font-semibold text-rose-600">− {formatAED(invoice.discount)}</dd>
                 </div>
+              )}
+              {vatRate > 0 && (
+                <>
+                  <div className="flex justify-between gap-8 text-slate-600">
+                    <dt>Excl. price (before VAT)</dt>
+                    <dd className="font-semibold text-navy-950">{formatAED(taxableAmount)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-8 text-slate-600">
+                    <dt>VAT {vatRate}%</dt>
+                    <dd className="font-semibold text-navy-950">{formatAED(vatAmount)}</dd>
+                  </div>
+                </>
               )}
               <div className="flex items-baseline justify-between gap-8 border-t border-slate-200 pt-2.5">
                 <dt className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Total</dt>

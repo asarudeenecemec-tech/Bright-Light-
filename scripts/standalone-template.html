@@ -358,6 +358,7 @@ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 <script>
 window.__BL__ = __DATA__;
 </script>
+<script>/*__XLSX__*/</script>
 <script>
 (function () {
   "use strict";
@@ -371,7 +372,8 @@ window.__BL__ = __DATA__;
     partner: "Naser Ali .D",
     mapUrl: "https://www.google.com/maps?ftid=0x3ef676d314bc55a9:0x8619a9a5f17eca93"
   };
-  var LIVE_ADMIN = "https://bright-light-electronics-bfhlq8.freebuff.site/admin";
+  /* Local admin routes. Admin data is saved in this browser (localStorage). */
+  function localAdmin(path) { return "#/admin" + (path || ""); }
 
   /* ---------- Icons ---------- */
   var P = {
@@ -418,6 +420,11 @@ window.__BL__ = __DATA__;
     Radio: '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>',
     ShieldCheck: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
     LayoutDashboard: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+    Package: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    PlusCircle: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/>',
+    FileText: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    ArrowLeftRight: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+    Users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     Apple: '<path d="M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z"/><path d="M10 2c1 .5 2 2 2 5"/>'
   };
   function ic(name, cls) {
@@ -571,8 +578,14 @@ window.__BL__ = __DATA__;
     if (!users) {
       users = [
         { username: "Admin", password: "Admin@123", name: "Store Admin", email: "admin@brightlight.local", phone: "+971 xxxxxxx", role: "admin", createdAt: "2026-12-01" },
-        { username: "demo", password: "Demo@123", name: "Demo Customer", email: "demo@example.com", phone: "+971 50 000 0000", role: "customer", createdAt: "2026-12-01" }
+        { username: "Guest", password: "Guest", name: "Guest", email: "guest@brightlight.local", phone: "+971 xxxxxxx", role: "customer", createdAt: "2026-12-01" }
       ];
+      LS.set("users", users);
+    } else {
+      if (!users.some(function (u) { return String(u.username).toLowerCase() === "guest"; })) {
+        users.push({ username: "Guest", password: "Guest", name: "Guest", email: "guest@brightlight.local", phone: "+971 xxxxxxx", role: "customer", createdAt: "2026-12-01" });
+      }
+      users = users.filter(function (u) { return String(u.username).toLowerCase() !== "demo"; });
       LS.set("users", users);
     }
     return users;
@@ -599,20 +612,34 @@ window.__BL__ = __DATA__;
     var links = NAV.map(function (n) {
       return '<a href="' + n[0] + '" class="' + (active === n[2] ? "active" : "") + '">' + n[1] + '</a>';
     }).join("");
+    var isAdmin = !!u && u.role === "admin";
     var right;
     if (u) {
-      right = (u.role === "admin" ? '<a href="#/admin" class="btn btn-outline btn-sm hide-mobile">' + ic("ShieldCheck") + 'Admin panel</a>' : '') +
+      right = (isAdmin ? '<a href="#/admin" class="btn btn-outline btn-sm hide-mobile">' + ic("ShieldCheck") + 'Admin panel</a>' : '') +
         '<a href="#/account" class="user-pill hide-mobile"><span class="avatar">' + esc(u.name.charAt(0).toUpperCase()) + '</span><span>' + esc(u.name.split(" ")[0]) + '</span></a>' +
         '<button class="icon-btn hide-mobile" data-action="logout" aria-label="Sign out" title="Sign out">' + ic("LogOut") + '</button>';
     } else {
-      right = '<a href="#/login" class="btn btn-ghost btn-sm hide-mobile">Sign in</a><a href="#/register" class="btn btn-primary btn-sm hide-mobile">Create account</a>';
+      right = '<a href="#/login" class="btn btn-primary btn-sm hide-mobile">Sign in</a>' +
+        '<a href="#/admin" class="btn btn-outline btn-sm hide-mobile">' + ic("ShieldCheck") + 'Admin</a>';
     }
     var mobileLinks = NAV.map(function (n) { return '<a href="' + n[0] + '" class="' + (active === n[2] ? "active" : "") + '" data-action="close-menu">' + n[1] + '</a>'; }).join("");
     var mobileAuth = u
-      ? (u.role === "admin" ? '<a href="#/admin" class="btn btn-dark" style="width:100%" data-action="close-menu">' + ic("LayoutDashboard") + 'Admin panel</a>' : '') +
+      ? (isAdmin ? '<a href="#/admin" class="btn btn-dark" style="width:100%" data-action="close-menu">' + ic("LayoutDashboard") + 'Admin panel</a>' : '') +
         '<button class="btn btn-outline" style="width:100%;color:#e11d48" data-action="logout">' + ic("LogOut") + 'Sign out (' + esc(u.username) + ')</button>'
-      : '<a href="#/login" class="btn btn-dark" style="width:100%" data-action="close-menu">Sign in</a><a href="#/register" class="btn btn-primary" style="width:100%" data-action="close-menu">Create account</a>';
-    document.getElementById("site-header").innerHTML =
+      : '<a href="#/login" class="btn btn-dark" style="width:100%" data-action="close-menu">Sign in</a>' +
+        '<a href="#/admin" class="btn btn-outline" style="width:100%" data-action="close-menu">' + ic("ShieldCheck") + 'Admin access</a>';
+    var adminBar = isAdmin
+      ? '<div style="background:#f97316;color:#fff"><div class="container" style="display:flex;align-items:center;gap:1rem;height:2.5rem;overflow-x:auto;white-space:nowrap;font-size:12.5px;font-weight:600">' +
+          '<a href="#/admin" style="display:inline-flex;align-items:center;gap:.375rem;flex:none;border-radius:999px;background:rgba(255,255,255,.2);padding:.25rem .75rem;color:#fff;text-decoration:none">' + ic("LayoutDashboard") + 'Back to admin panel</a>' +
+          '<a href="#/admin" style="color:#fff;text-decoration:none">Dashboard</a>' +
+          '<a href="' + localAdmin("/stock") + '" style="color:#fff;text-decoration:none">Stock</a>' +
+          '<a href="' + localAdmin("/products/new") + '" style="color:#fff;text-decoration:none">Add stock</a>' +
+          '<a href="' + localAdmin("/invoices/new") + '" style="color:#fff;text-decoration:none">Create invoice</a>' +
+          '<a href="' + localAdmin("/invoices") + '" style="color:#fff;text-decoration:none">Invoices</a>' +
+          '<a href="' + localAdmin("/returns") + '" style="color:#fff;text-decoration:none">Returns</a>' +
+        '</div></div>'
+      : '';
+    document.getElementById("site-header").innerHTML = adminBar +
       '<div class="topbar"><div class="container">' +
         '<a href="' + SHOP.mapUrl + '" target="_blank" rel="noreferrer">' + ic("MapPin") + esc(SHOP.address) + '</a>' +
         '<div style="display:flex;align-items:center;gap:1.25rem"><span style="display:inline-flex;align-items:center;gap:.375rem"><i class="dot-live"></i>Live stock status</span>' +
@@ -911,7 +938,13 @@ window.__BL__ = __DATA__;
       return '<div style="text-align:center;padding:.5rem 0"><span class="ico" style="display:grid;place-items:center;height:3rem;width:3rem;border-radius:999px;background:var(--e50);color:var(--e600);margin:0 auto">' + ic("MessageSquareText") + '</span>' +
         '<h3 class="font-display" style="margin:.75rem 0 0;font-size:1.375rem;font-weight:600">' + (product ? "Ask about this item" : "Send an enquiry") + '</h3>' +
         '<p class="text-sm muted" style="margin:.375rem auto 0;max-width:26rem">Sign in to send an enquiry. We reply with today\'s price and stock on WhatsApp or email.</p>' +
-        '<div class="mt-4" style="display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem"><a class="btn btn-primary btn-sm" href="#/login?next=' + encodeURIComponent(product ? "product/" + product.id : "about") + '">Sign in to enquire</a><a class="btn btn-outline btn-sm" href="#/register">Create account</a></div></div>';
+        '<div class="mt-4" style="display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem"><a class="btn btn-primary btn-sm" href="#/login?next=' + encodeURIComponent(product ? "product/" + product.id : "about") + '">Sign in to enquire</a></div></div>';
+    }
+    if (user.role !== "admin" && String(user.username || "").toLowerCase() === "guest") {
+      return '<div style="text-align:center;padding:.5rem 0"><span class="ico" style="display:grid;place-items:center;height:3rem;width:3rem;border-radius:999px;background:var(--e50);color:var(--e600);margin:0 auto">' + ic("MessageSquareText") + '</span>' +
+        '<h3 class="font-display" style="margin:.75rem 0 0;font-size:1.375rem;font-weight:600">Guest login is read-only</h3>' +
+        '<p class="text-sm muted" style="margin:.375rem auto 0;max-width:26rem">You can browse the stock and view My Account. Sending new enquiries is closed for now.</p>' +
+        '<div class="mt-4" style="display:flex;justify-content:center"><a class="btn btn-primary btn-sm" href="#/explore">Explore stock</a></div></div>';
     }
     return '<h3 class="font-display" style="margin:0;font-size:1.375rem;font-weight:600">' + (product ? "Ask about this item" : "Send an enquiry") + '</h3>' +
       '<p class="text-sm muted" style="margin:.375rem 0 0">' + (product ? "Our team will reply with today's price and stock on WhatsApp or email." : "Repairs, used devices, a product you cannot find, or any general question. We usually reply during shop hours.") + '</p>' +
@@ -997,21 +1030,12 @@ window.__BL__ = __DATA__;
       '<div class="field"><label>Username</label><input class="input" name="username" autocomplete="username" required /></div>' +
       '<div class="field"><label>Password</label><input class="input" type="password" name="password" autocomplete="current-password" required /></div>' +
       '<div id="login-error"></div>' +
-      '<button class="btn btn-primary" type="submit" style="width:100%">Sign in ' + ic("ArrowUpRight") + '</button></form>' +
-      '<div class="alert info mt-4">Demo login — customer: <b>demo</b> / <b>Demo@123</b>. Shop admin: <b>Admin</b> / <b>Admin@123</b>.</div>';
-    var foot = 'New to Bright Light? <a href="#/register' + (next ? "?next=" + encodeURIComponent(next) : "") + '">Create an account</a><div style="margin-top:.5rem"><a href="#/explore" style="font-size:.75rem;font-weight:600;color:var(--n500)">Just looking? Browse stock without signing in →</a></div>';
+      '<button class="btn btn-primary" type="submit" style="width:100%">Sign in ' + ic("ArrowUpRight") + '</button></form>';
+    var foot = '<a href="#/explore" style="font-size:.75rem;font-weight:600;color:var(--n500)">Just looking? Browse stock without signing in →</a>';
     return authShell("Sign in to your account.", "Use the username and password for your Bright Light Electronics account. Shop staff accounts also sign in here.", inner, foot);
   }
   function registerView() {
-    var inner = '<form class="form-grid mt-6" data-action="register">' +
-      '<div class="form-grid two"><div class="field"><label>Full name</label><input class="input" name="name" required /></div>' +
-      '<div class="field"><label>Username</label><input class="input" name="username" required minlength="3" /></div></div>' +
-      '<div class="form-grid two"><div class="field"><label>Email</label><input class="input" type="email" name="email" required /></div>' +
-      '<div class="field"><label>WhatsApp number</label><input class="input" name="phone" placeholder="+971 50 000 0000" /></div></div>' +
-      '<div class="field"><label>Password</label><input class="input" type="password" name="password" required minlength="6" /></div>' +
-      '<div id="register-error"></div>' +
-      '<button class="btn btn-primary" type="submit" style="width:100%">Create account ' + ic("ArrowUpRight") + '</button></form>';
-    return authShell("Create your account.", "Save your details, send enquiries and follow our replies in one place.", inner, 'Already have an account? <a href="#/login">Sign in</a>');
+    return authShell("Registration is closed.", "New customer registration is closed for now. Please sign in to keep browsing.", '<div style="margin-top:1.5rem"><a href="#/login" class="btn btn-primary" style="width:100%">Go to sign in ' + ic("ArrowUpRight") + '</a></div>', '<a href="#/explore" style="font-size:.75rem;font-weight:600;color:var(--n500)">Just looking? Browse stock without signing in →</a>');
   }
   function accountView() {
     var u = currentUser();
@@ -1052,28 +1076,7 @@ window.__BL__ = __DATA__;
       '<a href="#/about" class="btn btn-dark btn-sm">New general enquiry</a></div>' + list + '</div></div></section>';
   }
 
-  /* ---------- Admin view (standalone summary) ---------- */
-  function adminView() {
-    var u = currentUser();
-    if (!u || u.role !== "admin") { location.hash = "#/login?next=admin"; return ""; }
-    var units = 0, out = 0, low = 0; PRODUCTS.forEach(function (p) { units += Math.max(0, p.stock); if (p.status === "out") out++; if (p.status === "low") low++; });
-    var enq = LS.get("enquiries", []);
-    return '<div class="page-hero"><div class="bg-grid" style="position:absolute;inset:0;opacity:.5"></div><div class="blob"></div><div class="container">' +
-      '<span class="eyebrow light">' + ic("LayoutDashboard") + 'Admin panel</span><h1 style="font-size:2rem">Shop overview.</h1>' +
-      '<p>This standalone HTML file is the customer storefront. Stock editing, invoices, returns and Excel import run on the live server.</p></div></div>' +
-      '<section class="container" style="padding-top:2rem;padding-bottom:3rem">' +
-      '<div class="alert info">Admin actions (add or edit stock, upload photos, invoices, returns, Excel import/export) need the live app: <a href="' + LIVE_ADMIN + '" target="_blank" rel="noreferrer" style="font-weight:700;text-decoration:underline">open the live admin panel</a>. In this file you can view the stock summary and enquiries saved in this browser.</div>' +
-      '<div class="stat-grid mt-5">' +
-        [["Stock lines", fmt(PRODUCTS.length)], ["Units on shelf", fmt(units)], ["Brands", fmt(BRAND_STATS.length)], ["Out of stock", fmt(out)], ["Low stock", fmt(low)], ["Categories", fmt(CATS.length)], ["Brands in stock", fmt(BRAND_STATS.length)], ["Local enquiries", fmt(enq.length)]].map(function (s) {
-          return '<div class="stat"><small>' + s[0] + '</small><b>' + s[1] + '</b></div>';
-        }).join("") + '</div>' +
-      '<h2 class="font-display mt-8" style="margin-bottom:0;font-size:1.5rem;font-weight:600">Low stock watch</h2>' +
-      '<div class="card mt-4" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:var(--n400);font-size:11px;text-transform:uppercase;letter-spacing:.08em">' +
-      '<th style="padding:.75rem 1rem">Code</th><th style="padding:.75rem 1rem">Product</th><th style="padding:.75rem 1rem">Brand</th><th style="padding:.75rem 1rem">Stock</th></tr></thead><tbody>' +
-      PRODUCTS.filter(function (p) { return p.status === "out"; }).slice(0, 12).map(function (p) {
-        return '<tr style="border-top:1px solid var(--n100)"><td style="padding:.625rem 1rem;font-family:ui-monospace,monospace;font-size:12px;color:var(--n600)">' + esc(p.sku) + '</td><td style="padding:.625rem 1rem;font-weight:600"><a href="#/product/' + p.id + '">' + esc(p.name) + '</a></td><td style="padding:.625rem 1rem;color:var(--n500)">' + esc(p.brand) + '</td><td style="padding:.625rem 1rem">' + badge(p.status, p.statusLabel) + '</td></tr>';
-      }).join("") + '</tbody></table></div></section>';
-  }
+  /*__ADMIN_LOCAL__*/
 
   /* ---------- Router ---------- */
   function parseHash() {
@@ -1087,7 +1090,8 @@ window.__BL__ = __DATA__;
     var r = { name: "home", params: params, anchor: anchor };
     if (segs[0] === "explore") r.name = "explore";
     else if (segs[0] === "product" && segs[1]) { r.name = "product"; r.id = Number(segs[1]); }
-    else if (segs[0] === "brands" || segs[0] === "about" || segs[0] === "login" || segs[0] === "register" || segs[0] === "account" || segs[0] === "admin") r.name = segs[0];
+    else if (segs[0] === "brands" || segs[0] === "about" || segs[0] === "login" || segs[0] === "register" || segs[0] === "account") r.name = segs[0];
+    else if (segs[0] === "admin") { r.name = "admin"; r.admin = segs.slice(1); }
     return r;
   }
   var currentRoute = null;
@@ -1116,7 +1120,7 @@ window.__BL__ = __DATA__;
     else if (route.name === "login") html = loginView(route.params.get("next") || "");
     else if (route.name === "register") html = registerView();
     else if (route.name === "account") html = accountView();
-    else if (route.name === "admin") html = adminView();
+    else if (route.name === "admin") html = adminPage(route);
     app.innerHTML = html;
     document.title = (route.name === "home" ? "Bright Light Electronics | Phones, Accessories & Repair in Ras Al Khaimah" :
       route.name === "explore" ? "Explore Stock" : route.name === "brands" ? "Brands" : route.name === "about" ? "About & Contact" :
@@ -1143,6 +1147,11 @@ window.__BL__ = __DATA__;
       toast("You are signed out.");
       return;
     }
+    if (act === "export-excel") { exportStockExcel(); return; }
+    if (act === "template-excel") { downloadStockTemplate(); return; }
+    if (act === "invoice-pdf") { var pdfInv = findInvoiceById(el.getAttribute("data-id")); if (pdfInv) downloadBlob(buildInvoicePdf(pdfInv), pdfInv.no + ".pdf"); else toast("Invoice not found."); return; }
+    if (act === "invoice-remove") { var ri = Number(el.getAttribute("data-i")); if (invoiceDraft.items[ri]) { invoiceDraft.items.splice(ri, 1); saveDraft(); render(false); } return; }
+    if (act === "invoice-clear") { invoiceDraft = { customer: "", phone: "", items: [] }; saveDraft(); render(false); toast("Invoice cleared."); return; }
     if (act === "hero-dot") { heroIdx = Number(el.getAttribute("data-i")); syncHero(); return; }
     if (act === "hero-prev") { heroIdx = (heroIdx - 1 + HERO_SLIDES.length) % HERO_SLIDES.length; syncHero(); return; }
     if (act === "hero-next") { heroIdx = (heroIdx + 1) % HERO_SLIDES.length; syncHero(); return; }
@@ -1180,12 +1189,12 @@ window.__BL__ = __DATA__;
       var users = seedUsers();
       var found = users.filter(function (u) { return u.username.toLowerCase() === username.toLowerCase() && u.password === password; })[0];
       var box = document.getElementById("login-error");
-      if (!found) { box.innerHTML = '<div class="alert err" style="margin-bottom:.25rem">Wrong username or password. Try demo / Demo@123.</div>'; return; }
+      if (!found) { box.innerHTML = '<div class="alert err" style="margin-bottom:.25rem">Wrong username or password.</div>'; return; }
       LS.set("session", { username: found.username });
       toast("Welcome back, " + found.name.split(" ")[0] + ".");
       var next = currentRoute && currentRoute.params.get("next");
       if (next) {
-        var target = next.indexOf("product/") === 0 ? "#/" + next : next === "account" ? "#/account" : next === "admin" ? "#/admin" : next === "about" ? "#/about" : "#/account";
+        var target = (next.indexOf("product/") === 0 || next.indexOf("admin") === 0 || next === "account" || next === "about") ? "#/" + next : "#/account";
         go(target);
       } else {
         go(found.role === "admin" ? "#/admin" : "#/account");
@@ -1212,10 +1221,98 @@ window.__BL__ = __DATA__;
       go("#/account");
       return;
     }
+    if (act === "admin-stock-search") {
+      ev.preventDefault(); var sfd = new FormData(form); var sq = String(sfd.get("q") || "").trim();
+      go(sq ? "#/admin/stock?q=" + encodeURIComponent(sq) : "#/admin/stock"); return;
+    }
+    if (act === "set-stock") {
+      ev.preventDefault(); var f1 = new FormData(form); var p1 = findProduct(form.getAttribute("data-sku"));
+      if (!p1) { toast("Product not found."); return; }
+      p1.stock = Math.max(0, Math.round(Number(f1.get("stock")) || 0));
+      var sTxt = String(f1.get("selling") || "").trim(); p1.selling = sTxt === "" ? 0 : Math.max(0, Number(sTxt) || 0);
+      var cTxt = String(f1.get("cost") || "").trim(); p1.cost = cTxt === "" ? 0 : Math.max(0, Number(cTxt) || 0);
+      recalcP(p1); saveInv(); toast(p1.sku + " stock saved: " + p1.stock); render(false); return;
+    }
+    if (act === "add-product") {
+      ev.preventDefault(); var f2 = new FormData(form);
+      var sku2 = String(f2.get("sku") || "").trim(); var qty2 = Math.max(1, Math.round(Number(f2.get("stock")) || 0));
+      if (!sku2) { toast("Enter a product ID."); return; }
+      var nm2 = String(f2.get("name") || "").trim(); var br2 = String(f2.get("brand") || "").trim(); var ct2 = String(f2.get("category") || "").trim();
+      var costRaw = String(f2.get("cost") || "").trim(); var sellRaw = String(f2.get("selling") || "").trim();
+      var p2 = findProduct(sku2);
+      if (p2) {
+        p2.stock += qty2;
+        if (nm2) p2.name = nm2;
+        if (br2) { p2.brands = br2.split(",").map(function (b) { return b.trim(); }).filter(Boolean); p2.brand = p2.brands[0] || "Others"; }
+        if (ct2) { var c2 = catBySlug(ct2); p2.cat = c2.slug; p2.catName = c2.name; p2.catIdx = catIdxOf(c2.slug); }
+        if (costRaw !== "") p2.cost = Math.max(0, Number(costRaw) || 0);
+        if (sellRaw !== "") p2.selling = Math.max(0, Number(sellRaw) || 0);
+        recalcP(p2); saveInv(); toast("Stock added to " + p2.sku + ". New stock: " + p2.stock + ".");
+      } else {
+        if (!nm2) { toast("Enter a product name for the new product."); return; }
+        var np2 = makeLocalProduct({ sku: sku2, name: nm2, brands: br2 || "Others", cat: ct2 || "accessories", stock: qty2, cost: costRaw !== "" ? Math.max(0, Number(costRaw) || 0) : 0, selling: sellRaw !== "" ? Math.max(0, Number(sellRaw) || 0) : 0 });
+        PRODUCTS.push(np2); saveInv(); toast("New product added: " + np2.sku + ".");
+      }
+      go("#/admin/stock?q=" + encodeURIComponent(sku2)); return;
+    }
+    if (act === "import-excel") {
+      ev.preventDefault(); var fi = form.elements.file; if (!fi || !fi.files || !fi.files[0]) { toast("Choose an Excel file first."); return; }
+      importStockFile(fi.files[0], function () { go("#/admin/stock"); }); return;
+    }
+    if (act === "invoice-add-item") {
+      ev.preventDefault(); var f3 = new FormData(form);
+      var sku3 = String(f3.get("sku") || "").trim(); var qty3 = Math.max(1, Math.round(Number(f3.get("qty")) || 0));
+      var p3 = findProduct(sku3); if (!p3) { toast("Product ID not found. Pick an ID from the list."); return; }
+      if (qty3 > p3.stock) { toast("Only " + p3.stock + " in stock for " + p3.sku + "."); return; }
+      var priceRaw = String(f3.get("price") || "").trim();
+      var price3 = priceRaw === "" ? (Number(p3.selling) || 0) : Math.max(0, Number(priceRaw) || 0);
+      var dup = null; for (var di = 0; di < invoiceDraft.items.length; di++) if (invoiceDraft.items[di].sku.toLowerCase() === p3.sku.toLowerCase()) dup = invoiceDraft.items[di];
+      if (dup) dup.qty += qty3; else invoiceDraft.items.push({ sku: p3.sku, name: p3.name, qty: qty3, price: price3 });
+      saveDraft(); render(false); return;
+    }
+    if (act === "create-invoice") {
+      ev.preventDefault(); var f4 = new FormData(form);
+      if (!invoiceDraft.items.length) { toast("Add at least one item first."); return; }
+      for (var vi = 0; vi < invoiceDraft.items.length; vi++) { var it4 = invoiceDraft.items[vi]; var pv = findProduct(it4.sku); if (!pv || it4.qty > pv.stock) { toast("Not enough stock for " + it4.sku + "."); return; } }
+      for (var si = 0; si < invoiceDraft.items.length; si++) { var it5 = invoiceDraft.items[si]; var ps = findProduct(it5.sku); ps.stock -= it5.qty; recalcP(ps); }
+      var list4 = getInvoices(); var maxId = 0, maxNo = 1000; list4.forEach(function (x) { if (x.id > maxId) maxId = x.id; var mm = String(x.no).match(/(\d+)$/); if (mm) maxNo = Math.max(maxNo, Number(mm[1])); });
+      var total4 = 0; invoiceDraft.items.forEach(function (it) { total4 += it.qty * it.price; });
+      var inv4 = { id: maxId + 1, no: "INV-" + (maxNo + 1), date: todayStr(), customer: String(f4.get("customer") || "").trim(), phone: String(f4.get("phone") || "").trim(), items: invoiceDraft.items.slice(), total: total4 };
+      list4.push(inv4); LS.set("invoices", list4); saveInv();
+      invoiceDraft = { customer: "", phone: "", items: [] }; saveDraft();
+      toast("Invoice " + inv4.no + " created. Stock reduced.");
+      go("#/admin/invoices/" + inv4.id); return;
+    }
+    if (act === "return-lookup") {
+      ev.preventDefault(); var f5 = new FormData(form); var no5 = String(f5.get("no") || "").trim();
+      go(no5 ? "#/admin/returns?no=" + encodeURIComponent(no5) : "#/admin/returns"); return;
+    }
+    if (act === "create-return") {
+      ev.preventDefault(); var invNo = form.getAttribute("data-invoice"); var inv5 = findInvoiceByNo(invNo);
+      if (!inv5) { toast("Invoice not found."); return; }
+      var f6 = new FormData(form); var idx6 = Number(f6.get("item")); var it6 = inv5.items[idx6]; if (!it6) { toast("Choose an item."); return; }
+      var qty6 = Math.max(1, Math.round(Number(f6.get("qty")) || 0));
+      var ret5 = getReturnsList(); var doneQty = 0; ret5.forEach(function (r) { if (String(r.invoiceNo).toUpperCase() === String(inv5.no).toUpperCase() && r.sku.toLowerCase() === it6.sku.toLowerCase()) doneQty += r.qty; });
+      var remain6 = it6.qty - doneQty; if (qty6 > remain6) { toast("You can return up to " + remain6 + " of this item."); return; }
+      var prRaw = String(f6.get("price") || "").trim(); var price6 = prRaw === "" ? (Number(it6.price) || 0) : Math.max(0, Number(prRaw) || 0);
+      var p6 = findProduct(it6.sku); if (p6) { p6.stock += qty6; recalcP(p6); saveInv(); }
+      var rmax = 0; ret5.forEach(function (r) { if (r.id > rmax) rmax = r.id; });
+      ret5.push({ id: rmax + 1, invoiceNo: inv5.no, sku: it6.sku, name: it6.name, qty: qty6, price: price6, reason: String(f6.get("reason") || "").trim(), date: todayStr() });
+      LS.set("returns", ret5); toast("Returned " + qty6 + " unit(s) of " + it6.sku + " back to stock.");
+      go("#/admin/returns?no=" + encodeURIComponent(inv5.no)); return;
+    }
+    if (act === "add-user") {
+      ev.preventDefault(); var f7 = new FormData(form);
+      var un7 = String(f7.get("username") || "").trim(); var users7 = seedUsers();
+      if (users7.some(function (x) { return x.username.toLowerCase() === un7.toLowerCase(); })) { toast("That username already exists."); return; }
+      users7.push({ username: un7, password: String(f7.get("password") || ""), name: String(f7.get("name") || "").trim(), email: String(f7.get("email") || "").trim(), phone: String(f7.get("phone") || "").trim(), role: String(f7.get("role") || "customer") === "admin" ? "admin" : "customer", createdAt: new Date().toISOString().slice(0, 10) });
+      LS.set("users", users7); toast("User " + un7 + " added."); render(false); return;
+    }
     if (act === "enquiry") {
       ev.preventDefault();
       var u = currentUser();
       if (!u) { go("#/login"); return; }
+      if (u.role !== "admin" && String(u.username || "").toLowerCase() === "guest") { toast("Guest login is read-only."); return; }
       var fd3 = new FormData(form);
       var msg = String(fd3.get("message") || "").trim();
       if (!msg) return;

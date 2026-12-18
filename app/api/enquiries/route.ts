@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, isGuestUser } from "@/lib/auth";
 import { createEnquiry } from "@/lib/enquiries";
 import { cleanText, fail, ok, readJson } from "@/lib/http";
 import { sendEnquiryAcknowledgement } from "@/lib/notify";
@@ -7,6 +7,7 @@ import { getProductRow } from "@/lib/products";
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user) return fail("Please sign in to send an enquiry.", 401);
+  if (isGuestUser(user)) return fail("The guest login is read-only. You cannot send new enquiries for now.", 403);
 
   const body = await readJson<Record<string, unknown>>(req);
   const name = cleanText(body?.name, 80) || user.name;

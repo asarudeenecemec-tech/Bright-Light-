@@ -1,4 +1,5 @@
 import { getDb, nextInvoiceNo, type SqlStatement } from "./db";
+import { VAT_RATE, vatFromInclusive } from "./vat";
 
 export type InvoiceItemRow = {
   id: number;
@@ -39,6 +40,9 @@ export type InvoiceRow = {
   subtotal: number;
   discount: number;
   total: number;
+  vat_rate: number;
+  vat_amount: number;
+  taxable_amount: number;
   notes: string;
   created_by: number | null;
   created_at: string;
@@ -115,6 +119,7 @@ export type CreateInvoiceInput = {
   customerEmail: string;
   discount: number;
   notes: string;
+  withVat?: boolean;
   items: CartInput[];
   createdBy: number;
 };
@@ -177,12 +182,15 @@ export async function createInvoice(
   const subtotal = Number(resolved.reduce((sum, r) => sum + r.lineTotal, 0).toFixed(2));
   const discount = Math.min(Math.max(0, Number(input.discount) || 0), subtotal);
   const total = Number((subtotal - discount).toFixed(2));
+  const withVat = Boolean(input.withVat);
+  const split = withVat ? vatFromInclusive(total) : { excl: 0, vat: 0, total };
+  const vatRate = withVat ? VAT_RATE : 0;
   const invoiceNo = await nextInvoiceNo(db);
 
   const statements: SqlStatement[] = [
     {
-      sql: `INSERT INTO invoices (invoice_no, customer_name, customer_phone, customer_email, subtotal, discount, total, notes, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO invoices (invoice_no, customer_name, customer_phone, customer_email, subtotal, discount, total, vat_rate, vat_amount, taxable_amount, notes, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       params: [
         invoiceNo,
         input.customerName || "Walk-in customer",
@@ -191,6 +199,9 @@ export async function createInvoice(
         subtotal,
         discount,
         total,
+        vatRate,
+        split.vat,
+        split.excl,
         input.notes || "",
         input.createdBy,
       ],

@@ -154,6 +154,9 @@ class Pdf {
 
 export function buildInvoicePdf(detail: InvoiceDetail): Uint8Array<ArrayBuffer> {
   const { invoice, items, returns } = detail;
+  const vatRate = Number(invoice.vat_rate || 0);
+  const taxableAmount = Number(invoice.taxable_amount || 0);
+  const vatAmount = Number(invoice.vat_amount || 0);
   const doc = new Pdf();
 
   // Header band
@@ -175,7 +178,7 @@ export function buildInvoicePdf(detail: InvoiceDetail): Uint8Array<ArrayBuffer> 
   doc.text(SHOP.address, LEFT + 50, 83, { size: 8.5, color: SLATE, width: 320 });
   doc.text(`Phone: ${SHOP.phone}`, LEFT + 50, 96, { size: 8.5, color: SLATE, width: 320 });
 
-  doc.text("INVOICE", LEFT, 150, { size: 26, bold: true, color: NAVY, width: CONTENT_W, align: "right" });
+  doc.text(vatRate > 0 ? "TAX INVOICE" : "INVOICE", LEFT, 150, { size: 26, bold: true, color: NAVY, width: CONTENT_W, align: "right" });
   doc.text(invoice.invoice_no, LEFT, 174, { size: 11, bold: true, color: EMBER, width: CONTENT_W, align: "right" });
   doc.text(`Date: ${formatDate(invoice.created_at)}`, LEFT, 190, { size: 9, color: SLATE, width: CONTENT_W, align: "right" });
 
@@ -246,8 +249,17 @@ export function buildInvoicePdf(detail: InvoiceDetail): Uint8Array<ArrayBuffer> 
     doc.text(value, tx + 100, y, { size: bold ? 12 : 9.5, bold, color: bold ? NAVY : SLATE, width: 120, align: "right" });
     y += bold ? 22 : 17;
   };
-  totalLine("Subtotal", money(invoice.subtotal));
-  if (Number(invoice.discount) > 0) totalLine("Discount", `- ${money(invoice.discount)}`);
+  if (vatRate > 0) {
+    if (Number(invoice.discount) > 0) {
+      totalLine("Subtotal", money(invoice.subtotal));
+      totalLine("Discount", `- ${money(invoice.discount)}`);
+    }
+    totalLine("Excl. price (before VAT)", money(taxableAmount));
+    totalLine(`VAT ${vatRate}%`, money(vatAmount));
+  } else {
+    totalLine("Subtotal", money(invoice.subtotal));
+    if (Number(invoice.discount) > 0) totalLine("Discount", `- ${money(invoice.discount)}`);
+  }
   doc.line(tx, y - 6, RIGHT, y - 6);
   y += 4;
   totalLine("TOTAL", money(invoice.total), true);

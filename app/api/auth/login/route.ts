@@ -1,5 +1,5 @@
 import { createSession, verifyPassword } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { ensureGuestAccount, getDb } from "@/lib/db";
 import { cleanText, fail, ok, readJson } from "@/lib/http";
 
 export async function POST(req: Request) {
@@ -9,6 +9,7 @@ export async function POST(req: Request) {
   if (!username || !password) return fail("Enter your username and password.");
   try {
     const db = await getDb();
+    if (username.toLowerCase() === "guest") await ensureGuestAccount(db);
     const row = await db.get<{
       id: number;
       username: string;

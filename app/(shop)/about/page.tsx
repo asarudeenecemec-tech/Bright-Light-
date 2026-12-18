@@ -190,7 +190,7 @@ export default async function AboutPage() {
               <div className="rounded-3xl border border-navy-100 bg-[#f7f5f2]/60 p-5 shadow-card sm:p-7">
                 <EnquiryForm
                   general
-                  user={user ? { name: user.name, email: user.email, phone: user.phone } : null}
+                  user={user ? { name: user.name, email: user.email, phone: user.phone, username: user.username, role: user.role } : null}
                   title="Send an enquiry"
                   subtitle="Repairs, used devices, a product you cannot find, or any general question. We usually reply during shop hours."
                 />

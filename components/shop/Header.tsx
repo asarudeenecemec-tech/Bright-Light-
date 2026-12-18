@@ -42,6 +42,21 @@ export default function Header({ user }: { user: SessionUser | null }) {
 
   return (
     <header className="sticky top-0 z-50">
+      {user?.role === "admin" && (
+        <div className="bg-ember-500 text-white">
+          <div className="container-x flex h-10 items-center gap-4 overflow-x-auto whitespace-nowrap text-[12.5px] font-semibold scroll-thin">
+            <Link href="/admin" className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 transition hover:bg-white/30">
+              <LayoutDashboard className="h-3.5 w-3.5" /> Back to admin panel
+            </Link>
+            <Link href="/admin" className="shrink-0 transition hover:underline">Dashboard</Link>
+            <Link href="/admin/products" className="shrink-0 transition hover:underline">Stock</Link>
+            <Link href="/admin/products?add=1" className="shrink-0 transition hover:underline">Add stock</Link>
+            <Link href="/admin/invoices/new" className="shrink-0 transition hover:underline">Create invoice</Link>
+            <Link href="/admin/invoices" className="shrink-0 transition hover:underline">Invoices</Link>
+            <Link href="/admin/returns" className="shrink-0 transition hover:underline">Returns</Link>
+          </div>
+        </div>
+      )}
       <div className="hidden bg-navy-950 text-[11.5px] text-white/65 md:block">
         <div className="container-x flex h-9 items-center justify-between gap-4">
           <a
@@ -126,11 +141,8 @@ export default function Header({ user }: { user: SessionUser | null }) {
               </div>
             ) : (
               <div className="hidden items-center gap-2 lg:flex">
-                <Link href="/login" className="btn-ghost btn-sm">
+                <Link href="/login" className="btn-primary btn-sm">
                   Sign in
-                </Link>
-                <Link href="/register" className="btn-primary btn-sm">
-                  Create account
                 </Link>
               </div>
             )}
@@ -181,14 +193,9 @@ export default function Header({ user }: { user: SessionUser | null }) {
                     </button>
                   </>
                 ) : (
-                  <>
-                    <Link href="/login" onClick={() => setOpen(false)} className="btn-dark w-full">
-                      Sign in
-                    </Link>
-                    <Link href="/register" onClick={() => setOpen(false)} className="btn-primary w-full">
-                      Create account
-                    </Link>
-                  </>
+                  <Link href="/login" onClick={() => setOpen(false)} className="btn-dark w-full">
+                    Sign in
+                  </Link>
                 )}
               </div>
               <a

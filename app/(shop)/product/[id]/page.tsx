@@ -156,7 +156,7 @@ export default async function ProductPage({ params }: Props) {
             <div className="mt-7 rounded-3xl border border-navy-100 bg-white p-5 shadow-card sm:p-6">
               <EnquiryForm
                 product={{ id: product.id, name: product.name }}
-                user={user ? { name: user.name, email: user.email, phone: user.phone } : null}
+                user={user ? { name: user.name, email: user.email, phone: user.phone, username: user.username, role: user.role } : null}
               />
             </div>
           </div>

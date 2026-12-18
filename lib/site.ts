@@ -198,7 +198,7 @@ export const SERVICES = [
 
 export const HERO_SLIDES = [
   {
-    eyebrow: "New arrivals in Ras Al Khaimah",
+    eyebrow: SHOP.slogan,
     title: "The latest phones. The right price.",
     text: "Samsung, Apple, Honor, vivo and more — see what is in stock today before you visit.",
     cta: "Explore mobile phones",

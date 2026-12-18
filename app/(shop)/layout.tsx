@@ -1,5 +1,6 @@
 import Header from "@/components/shop/Header";
 import Footer from "@/components/shop/Footer";
+import StockAutoRefresh from "@/components/shop/StockAutoRefresh";
 import { getCurrentUser } from "@/lib/auth";
 
 export default async function ShopLayout({ children }: { children: React.ReactNode }) {
@@ -9,6 +10,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       <Header user={user} />
       <main className="flex-1">{children}</main>
       <Footer />
+      <StockAutoRefresh />
     </div>
   );
 }

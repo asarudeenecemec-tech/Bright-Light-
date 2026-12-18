@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDownToLine,
   CheckCircle2,
   KeyRound,
   Loader2,
@@ -168,6 +169,7 @@ export default function AdminUsers({ currentUserId }: { currentUserId: number })
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <a href="/api/admin/reports/customers" className="btn-outline btn-sm"><ArrowDownToLine className="h-3.5 w-3.5" /> Download Excel</a>
           <button onClick={() => setModalOpen(true)} className="btn-primary btn-sm"><UserRoundPlus className="h-3.5 w-3.5" /> Add user</button>
           <button onClick={() => setReloadKey((k) => k + 1)} disabled={loading} className="btn-outline btn-sm"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
         </div>

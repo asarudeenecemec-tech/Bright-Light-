@@ -8,6 +8,7 @@ import {
   Boxes,
   CircleDollarSign,
   FilePlus2,
+  FileSpreadsheet,
   FileText,
   MessageSquareText,
   Package,
@@ -99,7 +100,8 @@ export default async function AdminDashboardPage() {
         <div className="flex flex-wrap gap-2">
           <Link href="/admin/invoices/new" className="btn-primary btn-sm"><PlusCircle className="h-3.5 w-3.5" /> New invoice</Link>
           <Link href="/admin/products?add=1" className="btn-dark btn-sm"><Package className="h-3.5 w-3.5" /> Add product</Link>
-          <a href="/api/admin/products/export" className="btn-outline btn-sm"><ArrowDownToLine className="h-3.5 w-3.5" /> Export stock</a>
+          <a href="/api/admin/products/export" className="btn-outline btn-sm" title="Excel file with Dashboard sheet + Stock sheet"><ArrowDownToLine className="h-3.5 w-3.5" /> Export stock</a>
+          <a href="/api/admin/reports/all" className="btn-dark btn-sm" title="Excel file with Dashboard, Stock, Invoices, Returns, Enquiries and Customers"><FileSpreadsheet className="h-3.5 w-3.5" /> All reports</a>
         </div>
       </div>
 

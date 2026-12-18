@@ -22,6 +22,7 @@ export default async function AdminInvoicesPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/admin/invoices/new" className="btn-primary btn-sm"><PlusCircle className="h-3.5 w-3.5" /> Create invoice</Link>
+          <a href="/api/admin/reports/invoices" className="btn-outline btn-sm"><ArrowDownToLine className="h-3.5 w-3.5" /> Download Excel</a>
           <Link href="/admin/returns" className="btn-outline btn-sm"><RotateCcw className="h-3.5 w-3.5" /> Process a return</Link>
         </div>
       </div>
@@ -91,7 +92,12 @@ export default async function AdminInvoicesPage() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-5 py-3.5 text-right text-[13px] text-slate-600">{inv.item_count ?? 0}</td>
-                      <td className="whitespace-nowrap px-5 py-3.5 text-right text-[13px] font-bold text-navy-950">{formatAED(inv.total)}</td>
+                      <td className="whitespace-nowrap px-5 py-3.5 text-right text-[13px] font-bold text-navy-950">
+                        {formatAED(inv.total)}
+                        {Number(inv.vat_rate || 0) > 0 && (
+                          <span className="block text-[10px] font-semibold text-slate-400">incl. VAT {Number(inv.vat_rate)}%</span>
+                        )}
+                      </td>
                       <td className="whitespace-nowrap px-5 py-3.5 text-xs text-slate-500">{inv.created_by_name || "—"}</td>
                       <td className="whitespace-nowrap px-5 py-3.5 text-right">
                         <div className="inline-flex items-center gap-1">

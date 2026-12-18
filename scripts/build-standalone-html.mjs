@@ -70,8 +70,13 @@ if (products.length !== 2028) console.warn("Warning: expected 2028 products, got
 
 const hero = readFileSync(join(root, "public", "images", "hero-phones.jpg")).toString("base64");
 const data = JSON.stringify({ cats, products, heroImg: "data:image/jpeg;base64," + hero });
+const xlsx = readFileSync(join(root, "node_modules", "xlsx", "dist", "xlsx.full.min.js"), "utf8");
+const adminJs = readFileSync(join(root, "scripts", "standalone-admin.js"), "utf8");
 const tpl = readFileSync(join(root, "scripts", "standalone-template.html"), "utf8");
-const html = tpl.replace("__DATA__", () => data);
+const html = tpl
+  .replace("__DATA__", () => data)
+  .replace("/*__XLSX__*/", () => xlsx)
+  .replace("/*__ADMIN_LOCAL__*/", () => adminJs);
 const out = join(root, "bright-light-electronics.html");
 writeFileSync(out, html);
 console.log("Wrote " + out + " (" + products.length + " products, " + (html.length / 1024).toFixed(0) + " KB)");

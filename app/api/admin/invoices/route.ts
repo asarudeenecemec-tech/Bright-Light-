@@ -40,6 +40,7 @@ export async function POST(req: Request) {
       customerEmail: cleanText(body.customerEmail, 120),
       discount: Math.max(0, toNumber(body.discount, 0)),
       notes: cleanText(body.notes, 1000),
+      withVat: body.withVat === true || body.vatRate === 5,
       items,
       createdBy: user.id,
     });

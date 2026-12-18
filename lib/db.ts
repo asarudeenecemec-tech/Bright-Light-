@@ -125,6 +125,9 @@ const SCHEMA: string[] = [
     subtotal REAL NOT NULL DEFAULT 0,
     discount REAL NOT NULL DEFAULT 0,
     total REAL NOT NULL DEFAULT 0,
+    vat_rate REAL NOT NULL DEFAULT 0,
+    vat_amount REAL NOT NULL DEFAULT 0,
+    taxable_amount REAL NOT NULL DEFAULT 0,
     notes TEXT NOT NULL DEFAULT '',
     created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -158,9 +161,9 @@ const SCHEMA: string[] = [
   "CREATE INDEX IF NOT EXISTS idx_invoices_created ON invoices(created_at)",
 ];
 
-// Pre-computed bcrypt hashes for the two starting accounts (Admin / Admin@123 and demo / Demo@123).
+// Pre-computed bcrypt hashes for the two starting accounts (shop admin and the read-only Guest customer).
 const ADMIN_HASH = "$2b$10$6PMMiDURyc4hkDfy7pWDyOTyqif5hAo/jdrjALRDpuIN0UOUGQnO6";
-const DEMO_HASH = "$2b$10$uj8YazPWuyBCEQ4giNclS.8U6rrbvIoXnkvSqlYytlangPx..OYPu";
+const GUEST_HASH = "$2b$10$OMSaEZT5hZPOrluTW/cAue9Awn2QjuZlt.vSeNvWG7.IngTwj7N4C";
 
 async function seedStock(db: Db): Promise<void> {
   const rows = STOCK_SEED.map(([sku, name, brands, stock, cost]) => {
@@ -195,11 +198,11 @@ async function seedDemo(db: Db): Promise<void> {
     },
     {
       sql: "INSERT INTO users (username, password_hash, name, email, phone, role) VALUES (?, ?, ?, ?, ?, ?)",
-      params: ["demo", DEMO_HASH, "Demo Customer", "demo@example.com", "+971 50 000 0000", "customer"],
+      params: ["Guest", GUEST_HASH, "Guest", "guest@brightlight.local", "+971 xxxxxxx", "customer"],
     },
   ]);
 
-  const demoUser = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", "demo");
+  const demoUser = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", "Guest");
   const adminUser = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ?", "Admin");
   const phone = await db.get<{ id: number; sku: string; name: string }>(
     "SELECT id, sku, name FROM products WHERE sku = ?",
@@ -219,10 +222,10 @@ async function seedDemo(db: Db): Promise<void> {
         demoUser.id,
         phone?.id ?? null,
         phone ? phone.name : "Samsung A07 4/128 GB",
-        "Demo Customer",
-        "demo@example.com",
-        "+971 50 000 0000",
-        "+971 50 000 0000",
+        "Guest",
+        "guest@brightlight.local",
+        "+971 xxxxxxx",
+        "+971 xxxxxxx",
         "Is the Samsung A07 available today? Can you hold one for me until the evening?",
         "new",
         "-1 day",
@@ -235,10 +238,10 @@ async function seedDemo(db: Db): Promise<void> {
         demoUser.id,
         headphones?.id ?? null,
         headphones ? headphones.name : "Soundcore R50i earbuds",
-        "Demo Customer",
-        "demo@example.com",
-        "+971 50 000 0000",
-        "+971 50 000 0000",
+        "Guest",
+        "guest@brightlight.local",
+        "+971 xxxxxxx",
+        "+971 xxxxxxx",
         "Do you also buy used laptops? I have a Dell laptop in good condition.",
         "contacted",
         "-3 days",
@@ -252,7 +255,7 @@ async function seedDemo(db: Db): Promise<void> {
     await db.batch([
       {
         sql: `INSERT INTO invoices (invoice_no, customer_name, customer_phone, customer_email, subtotal, discount, total, notes, created_by, created_at)
-              VALUES ('INV-1001', 'Demo Customer', '+971 50 000 0000', 'demo@example.com', ?, 0, ?, 'Demo sale — delivered in store.', ?, datetime('now', '-2 days'))`,
+              VALUES ('INV-1001', 'Guest', '+971 xxxxxxx', 'guest@brightlight.local', ?, 0, ?, 'Walk-in sale — delivered in store.', ?, datetime('now', '-2 days'))`,
         params: [price, price, adminUser.id],
       },
       {
@@ -268,15 +271,44 @@ async function seedDemo(db: Db): Promise<void> {
   }
 }
 
+export async function ensureGuestAccount(db: Db): Promise<void> {
+  const existing = await db.get<{ id: number }>("SELECT id FROM users WHERE username = ? COLLATE NOCASE", "Guest");
+  if (existing) return;
+  await db.run(
+    "INSERT OR IGNORE INTO users (username, password_hash, name, email, phone, role) VALUES (?, ?, ?, ?, ?, 'customer')",
+    "Guest",
+    GUEST_HASH,
+    "Guest",
+    "guest@brightlight.local",
+    "+971 xxxxxxx",
+  );
+}
+
+async function migrateSchema(db: Db): Promise<void> {
+  // Older databases were created before the VAT columns existed. Add them in place.
+  const cols = await db.all<{ name: string }>("SELECT name FROM pragma_table_info('invoices')");
+  const have = new Set(cols.map((c) => c.name));
+  const additions: [string, string][] = [
+    ["vat_rate", "REAL NOT NULL DEFAULT 0"],
+    ["vat_amount", "REAL NOT NULL DEFAULT 0"],
+    ["taxable_amount", "REAL NOT NULL DEFAULT 0"],
+  ];
+  for (const [name, decl] of additions) {
+    if (!have.has(name)) await db.run(`ALTER TABLE invoices ADD COLUMN ${name} ${decl}`);
+  }
+}
+
 async function initDb(d1: D1Database): Promise<Db> {
   const db = new Db(d1);
   await db.batch(SCHEMA.map((sql) => ({ sql })));
+  await migrateSchema(db);
 
   const productsCount = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM products");
   if (Number(productsCount?.c ?? 0) === 0) {
     await seedStock(db);
     await seedDemo(db);
   }
+  await ensureGuestAccount(db);
   return db;
 }
 

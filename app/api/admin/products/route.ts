@@ -109,8 +109,34 @@ export async function POST(req: Request) {
 
   const db = await getDb();
   try {
-    const dup = await db.get<{ id: number }>("SELECT id FROM products WHERE sku = ? COLLATE NOCASE", sku);
-    if (dup) return fail(`A product with ID ${sku} already exists.`, 409);
+    const dup = await db.get<ProductRow>("SELECT * FROM products WHERE sku = ? COLLATE NOCASE", sku);
+    if (dup) {
+      // Same ID / SKU: add the new quantity to the stock that is already in the app.
+      const oldStock = Number(dup.stock) || 0;
+      const newStock = oldStock + stock;
+      const desc = description && description !== describeProduct(name, brand, category) ? description : dup.description || description;
+      await db.run(
+        `UPDATE products SET name = ?, description = ?, brand = ?, brands = ?, category = ?, unit = ?, stock = ?, cost = ?, selling_price = ?, image_url = ?, updated_at = datetime('now') WHERE id = ?`,
+        name,
+        desc,
+        brand,
+        brands,
+        category,
+        unit || dup.unit || "PCS",
+        newStock,
+        cost > 0 ? cost : Number(dup.cost) || 0,
+        sellingPrice > 0 ? sellingPrice : Number(dup.selling_price) || 0,
+        imageUrl || dup.image_url || "",
+        Number(dup.id),
+      );
+      const merged = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", Number(dup.id));
+      if (!merged) return fail("Could not add stock to the product.", 500);
+      return ok({
+        product: toAdminProduct(merged),
+        merged: true,
+        message: `ID ${merged.sku} already exists. Added ${stock} to stock. New stock: ${newStock}.`,
+      });
+    }
     const res = await db.run(
       `INSERT INTO products (sku, name, description, brand, brands, category, unit, stock, cost, selling_price, image_url, is_active)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

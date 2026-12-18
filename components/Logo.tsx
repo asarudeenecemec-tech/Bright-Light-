@@ -56,6 +56,13 @@ export default function Logo({
         >
           Electronics · RAK
         </span>
+        <span
+          dir="rtl"
+          lang="ar"
+          className={`mt-0.5 block text-[10px] font-semibold leading-tight ${dark ? "text-ember-300/80" : "text-ember-600/80"}`}
+        >
+          برايت لايت للإلكترونيات
+        </span>
       </span>
     </Link>
   );

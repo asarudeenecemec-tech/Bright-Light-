@@ -1,0 +1,10 @@
+{
+  "name": "bright-light-electronics",
+  "productName": "Bright Light Electronics",
+  "version": "1.0.0",
+  "description": "Bright Light Electronics storefront app",
+  "main": "main.js",
+  "author": "Bright Light Electronics",
+  "license": "UNLICENSED",
+  "private": true
+}

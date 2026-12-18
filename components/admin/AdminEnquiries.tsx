@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowDownToLine,
   CheckCircle2,
   Loader2,
   Mail,
@@ -99,6 +100,7 @@ export default function AdminEnquiries({ initialStatus = "all" }: { initialStatu
   }, [items, tab, q]);
 
   const newCount = counts.new || 0;
+  const exportHref = `/api/admin/reports/enquiries?status=${encodeURIComponent(tab)}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`;
 
   function setFeedbackFor(id: number, fb: Feedback | null) {
     setFeedback((prev) => {
@@ -187,9 +189,14 @@ export default function AdminEnquiries({ initialStatus = "all" }: { initialStatu
             Price checks, repair requests and messages from the shop. Reply, move the status forward, and notify the customer on email or WhatsApp when it helps.
           </p>
         </div>
-        <button onClick={() => setReloadKey((k) => k + 1)} disabled={loading} className="btn-outline btn-sm shrink-0">
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <a href={exportHref} className="btn-outline btn-sm" title="Download the enquiries shown in this tab and search">
+            <ArrowDownToLine className="h-3.5 w-3.5" /> Download Excel
+          </a>
+          <button onClick={() => setReloadKey((k) => k + 1)} disabled={loading} className="btn-outline btn-sm shrink-0">
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </button>
+        </div>
       </div>
 
       <div className="flex items-start gap-2.5 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-relaxed text-sky-900">

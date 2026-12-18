@@ -13,3 +13,9 @@ next-env.d.ts
 /.wrangler/
 .env*.local
 tsconfig.tsbuildinfo
+
+# Build outputs and local screenshots
+*.apk
+BrightLightElectronics-Windows-x64.zip
+bright-light-electronics-source.zip
+screenshots/

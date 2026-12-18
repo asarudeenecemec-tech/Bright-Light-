@@ -48,6 +48,20 @@ const STATUS_OPTIONS = [
   { key: "out", label: "Out of stock", dot: "bg-rose-500" },
 ];
 
+const POLL_MS = 8000;
+
+function buildParams(filters: Filters, page: number): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.brand) params.set("brand", filters.brand);
+  if (filters.stock) params.set("stock", filters.stock);
+  if (filters.sort) params.set("sort", filters.sort);
+  params.set("page", String(page));
+  params.set("limit", "24");
+  return params;
+}
+
 function SkeletonCard() {
   return (
     <div className="overflow-hidden rounded-2xl border border-navy-100 bg-white">
@@ -79,6 +93,7 @@ export default function ExploreClient({
   const [showFilters, setShowFilters] = useState(false);
   const resultsRef = useRef<HTMLDivElement>(null);
   const firstLoad = useRef(true);
+  const silentBusy = useRef(false);
 
   // Sync the debounced search text into filters.
   useEffect(() => {
@@ -111,14 +126,7 @@ export default function ExploreClient({
       setLoading(true);
       setError("");
       try {
-        const params = new URLSearchParams();
-        if (filters.q) params.set("q", filters.q);
-        if (filters.category) params.set("category", filters.category);
-        if (filters.brand) params.set("brand", filters.brand);
-        if (filters.stock) params.set("stock", filters.stock);
-        if (filters.sort) params.set("sort", filters.sort);
-        params.set("page", String(page));
-        params.set("limit", "24");
+        const params = buildParams(filters, page);
         const res = await fetch(`/api/products?${params.toString()}`, { signal: ctrl.signal, cache: "no-store" });
         if (!res.ok) throw new Error("Request failed");
         const json = (await res.json()) as ApiResponse;
@@ -134,6 +142,38 @@ export default function ExploreClient({
     load();
     return () => ctrl.abort();
   }, [filters, page]);
+
+  // Keep stock status fresh while the page stays open, without a loading spinner.
+  const silentRefresh = useCallback(async () => {
+    if (silentBusy.current) return;
+    silentBusy.current = true;
+    try {
+      const res = await fetch(`/api/products?${buildParams(filters, page).toString()}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as ApiResponse;
+      setData(json);
+    } catch {
+      // Keep the current stock list if a background check fails.
+    } finally {
+      silentBusy.current = false;
+    }
+  }, [filters, page]);
+
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      void silentRefresh();
+    };
+    const id = window.setInterval(tick, POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [silentRefresh]);
 
   const update = useCallback((patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }));
@@ -209,7 +249,7 @@ export default function ExploreClient({
             }`}
           >
             All categories
-            <span className={`text-[11px] font-bold ${!filters.category ? "text-white/70" : "text-navy-400"}`}>{totalCount}</span>
+            <span className={`text-[11px] font-bold ${!filters.category ? "text-white/70" : "text-navy-400"}`}>{data?.totalAll ?? totalCount}</span>
           </button>
           {CATEGORIES.map((c) => {
             const facet = data?.facets.categories.find((x) => x.slug === c.slug);
@@ -284,7 +324,7 @@ export default function ExploreClient({
                 Search every item we have.
               </h1>
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/65">
-                {totalCount.toLocaleString()} stock lines with live in stock, low stock and out of stock status. Search by model, brand, code or category.
+                {(data?.totalAll ?? totalCount).toLocaleString()} stock lines with live in stock, low stock and out of stock status. Search by model, brand, code or category.
               </p>
             </div>
             <div className="hidden rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-white/60 backdrop-blur lg:block">

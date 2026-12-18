@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { formatAED } from "@/lib/catalog";
+import { VAT_RATE, vatFromInclusive } from "@/lib/vat";
 import type { AdminProduct } from "@/lib/products";
 
 type CartLine = {
@@ -39,6 +40,7 @@ export default function InvoiceCreator({ cashierName }: { cashierName: string })
   const [lines, setLines] = useState<CartLine[]>([]);
   const [customer, setCustomer] = useState({ name: "", phone: "", email: "" });
   const [discount, setDiscount] = useState("");
+  const [withVat, setWithVat] = useState(false);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -128,6 +130,7 @@ export default function InvoiceCreator({ cashierName }: { cashierName: string })
   const discountNum = Number(discount || 0);
   const safeDiscount = Number.isFinite(discountNum) ? Math.min(Math.max(0, discountNum), subtotal) : 0;
   const total = subtotal - safeDiscount;
+  const vatSplit = withVat ? vatFromInclusive(total) : { excl: total, vat: 0, total };
   const hasLineErrors = lines.some((l) => Boolean(lineError(l)));
   const canSubmit = lines.length > 0 && !hasLineErrors && !busy;
 
@@ -153,6 +156,7 @@ export default function InvoiceCreator({ cashierName }: { cashierName: string })
           customerEmail: customer.email.trim(),
           discount: safeDiscount,
           notes: notes.trim(),
+          withVat,
           items: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice })),
         }),
       });
@@ -363,7 +367,29 @@ export default function InvoiceCreator({ cashierName }: { cashierName: string })
                   </div>
                 </div>
 
-                <div className="mt-5 space-y-2.5 text-sm">
+                <div className="mt-5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/45">Billing option</p>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-xl bg-white/10 p-1" role="group" aria-label="VAT billing option">
+                    <button
+                      type="button"
+                      onClick={() => setWithVat(false)}
+                      aria-pressed={!withVat}
+                      className={`rounded-lg px-2 py-1.5 text-[11.5px] font-bold transition ${!withVat ? "bg-white text-navy-950 shadow" : "text-white/60 hover:text-white"}`}
+                    >
+                      Without VAT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWithVat(true)}
+                      aria-pressed={withVat}
+                      className={`rounded-lg px-2 py-1.5 text-[11.5px] font-bold transition ${withVat ? "bg-ember-500 text-white shadow" : "text-white/60 hover:text-white"}`}
+                    >
+                      With VAT {VAT_RATE}%
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-4 space-y-2.5 text-sm">
                   <div className="flex items-center justify-between text-white/70">
                     <span>Items ({lines.reduce((s, l) => s + (Number.isFinite(l.quantity) ? Math.max(0, l.quantity) : 0), 0)})</span>
                     <span className="font-semibold text-white">{formatAED(subtotal)}</span>
@@ -382,6 +408,18 @@ export default function InvoiceCreator({ cashierName }: { cashierName: string })
                       className="w-28 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-right text-sm font-semibold text-white placeholder:text-white/30 focus:border-ember-400 focus:outline-none"
                     />
                   </div>
+                  {withVat && (
+                    <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5 text-[12.5px] text-white/70">
+                      <div className="flex items-center justify-between gap-3">
+                        <span>Excl. price (before VAT)</span>
+                        <span className="font-semibold text-white">{formatAED(vatSplit.excl)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span>VAT {VAT_RATE}%</span>
+                        <span className="font-semibold text-white">{formatAED(vatSplit.vat)}</span>
+                      </div>
+                    </div>
+                  )}
                   <div className="mt-3 flex items-baseline justify-between border-t border-white/10 pt-3">
                     <span className="text-xs font-bold uppercase tracking-[0.16em] text-white/45">Total</span>
                     <span className="font-display text-3xl font-semibold text-white">{formatAED(total)}</span>
@@ -408,6 +446,7 @@ export default function InvoiceCreator({ cashierName }: { cashierName: string })
               <p className="font-bold text-navy-950">Good to know</p>
               <ul className="mt-2 list-disc space-y-1 pl-4">
                 <li>Prices start from the selling price set in stock. If it is blank, the cost price is used.</li>
+                <li>With VAT 5%: prices are VAT inclusive. Example: 100.00 = Excl. 95.00 + VAT 5% 5.00.</li>
                 <li>You can change the price for this sale only. The stock price is not changed.</li>
                 <li>If there is not enough stock, the invoice is not created and no stock is removed.</li>
               </ul>

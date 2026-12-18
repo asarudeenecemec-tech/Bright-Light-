@@ -31,17 +31,9 @@ export default async function LoginPage({
       title="Sign in to your account."
       subtitle="Use the username and password for your Bright Light Electronics account. Shop staff accounts also sign in here."
       footer={
-        <>
-          New to Bright Light?{" "}
-          <Link href={`/register${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-bold text-ember-600 hover:underline">
-            Create an account
-          </Link>
-          <div className="mt-2">
-            <Link href="/explore" className="text-xs font-semibold text-navy-500 hover:text-navy-900">
-              Just looking? Browse stock without signing in →
-            </Link>
-          </div>
-        </>
+        <Link href="/explore" className="text-xs font-semibold text-navy-500 hover:text-navy-900">
+          Just looking? Browse stock without signing in →
+        </Link>
       }
     >
       <LoginForm next={next} />

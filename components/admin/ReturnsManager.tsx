@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowDownToLine,
   ArrowLeftRight,
   CheckCircle2,
   History,
@@ -169,7 +170,10 @@ export default function ReturnsManager({
             Enter the invoice number, quantity and return price. The returned quantity goes straight back into shop stock.
           </p>
         </div>
-        <Link href="/admin/invoices" className="btn-outline btn-sm shrink-0"><ReceiptText className="h-3.5 w-3.5" /> All invoices</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/invoices" className="btn-outline btn-sm shrink-0"><ReceiptText className="h-3.5 w-3.5" /> All invoices</Link>
+          <a href="/api/admin/reports/returns" className="btn-outline btn-sm shrink-0"><ArrowDownToLine className="h-3.5 w-3.5" /> Download Excel</a>
+        </div>
       </div>
 
       {success && (

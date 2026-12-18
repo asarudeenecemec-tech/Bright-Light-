@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Lock, Send } from "lucide-react";
 
-type UserLike = { name: string; email: string; phone: string } | null;
+type UserLike = { name: string; email: string; phone: string; username?: string; role?: string } | null;
 
 type Result = {
   reference: string;
@@ -49,7 +49,23 @@ export default function EnquiryForm({
         </p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Link href="/login" className="btn-dark btn-sm">Sign in</Link>
-          <Link href="/register" className="btn-outline btn-sm">Create account</Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (user.role !== "admin" && String(user.username || "").toLowerCase() === "guest") {
+    return (
+      <div className="rounded-2xl border border-navy-100 bg-navy-50/60 p-6 text-center">
+        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-white text-navy-700 shadow-sm">
+          <Lock className="h-5 w-5" />
+        </span>
+        <h3 className="mt-3 font-display text-xl font-semibold text-navy-950">Guest login is read-only</h3>
+        <p className="mx-auto mt-1.5 max-w-sm text-sm text-navy-500">
+          You can browse the stock and view My Account. Sending new enquiries is closed for now.
+        </p>
+        <div className="mt-4 flex justify-center">
+          <Link href="/explore" className="btn-dark btn-sm">Explore stock</Link>
         </div>
       </div>
     );

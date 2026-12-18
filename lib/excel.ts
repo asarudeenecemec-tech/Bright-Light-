@@ -2,7 +2,6 @@ import * as XLSX from "xlsx";
 import { getDb, type SqlStatement } from "./db";
 import { categorize, describeProduct } from "./catalog";
 import { CATEGORIES } from "./site";
-import { listAllProducts } from "./products";
 
 const HEADER_ALIASES: Record<string, string[]> = {
   sku: ["id", "sku", "code", "itemcode", "itemid", "barcode", "productid"],
@@ -38,39 +37,63 @@ export type ImportResult = {
 
 export async function importStockWorkbook(input: Uint8Array, filename = ""): Promise<ImportResult> {
   const wb = XLSX.read(input, { type: "array", cellDates: false });
-  const sheetName = wb.SheetNames[0];
-  if (!sheetName) throw new Error("The file has no sheets.");
-  const ws = wb.Sheets[sheetName];
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: false, defval: "", blankrows: false });
-  if (!rows.length) throw new Error("The sheet is empty.");
+  if (!wb.SheetNames.length) throw new Error("The file has no sheets.");
 
-  // Find the header row (some exports have a title row above the table).
+  // Workbooks can have a Dashboard sheet before the Stock sheet. Pick the sheet
+  // that has a stock table (Name + ID / Stock / Cost) so exported files can be re-uploaded.
+  let sheetName = "";
+  let rows: unknown[][] = [];
   let headerIndex = -1;
   let colMap: Record<string, number> = {};
-  for (let r = 0; r < Math.min(rows.length, 15); r++) {
-    const rawHeader = (rows[r] || []).map(normHeader);
-    const map: Record<string, number> = {};
-    rawHeader.forEach((h, idx) => {
-      for (const [key, aliases] of Object.entries(HEADER_ALIASES)) {
-        if (aliases.includes(h) && map[key] === undefined) map[key] = idx;
+  for (const candidate of wb.SheetNames) {
+    const ws = wb.Sheets[candidate];
+    if (!ws) continue;
+    const candidateRows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: false, defval: "", blankrows: false });
+    if (!candidateRows.length) continue;
+    let foundHeader = -1;
+    let foundMap: Record<string, number> = {};
+    // Find the header row (some exports have a title row above the table).
+    for (let r = 0; r < Math.min(candidateRows.length, 15); r++) {
+      const rawHeader = (candidateRows[r] || []).map(normHeader);
+      const map: Record<string, number> = {};
+      rawHeader.forEach((h, idx) => {
+        for (const [key, aliases] of Object.entries(HEADER_ALIASES)) {
+          if (aliases.includes(h) && map[key] === undefined) map[key] = idx;
+        }
+      });
+      if (map.name !== undefined && (map.sku !== undefined || map.stock !== undefined || map.cost !== undefined)) {
+        foundHeader = r;
+        foundMap = map;
+        break;
       }
-    });
-    if (map.name !== undefined && (map.sku !== undefined || map.stock !== undefined || map.cost !== undefined)) {
-      headerIndex = r;
-      colMap = map;
+    }
+    if (foundHeader >= 0) {
+      sheetName = candidate;
+      rows = candidateRows;
+      headerIndex = foundHeader;
+      colMap = foundMap;
       break;
     }
   }
   if (headerIndex < 0) {
-    throw new Error("Could not find the header row. The sheet needs at least Name and ID (or Stock and Cost) columns.");
+    throw new Error("Could not find the stock sheet. The file needs a sheet with a header row that has Name and ID (or Stock and Cost) columns.");
   }
   if (colMap.name === undefined) throw new Error('Missing "Name" column.');
 
   const db = await getDb();
-  const existingRows = await db.all<{ id: number; sku: string; description: string; selling_price: number; category: string }>(
-    "SELECT id, sku, description, selling_price, category FROM products",
+  const existingRows = await db.all<{
+    id: number;
+    sku: string;
+    description: string;
+    selling_price: number;
+    category: string;
+    cost: number;
+    unit: string;
+  }>(
+    "SELECT id, sku, description, selling_price, category, cost, unit FROM products",
   );
-  const existingBySku = new Map(existingRows.map((r) => [String(r.sku), r]));
+  // Match SKUs without caring about upper/lower case.
+  const existingBySku = new Map(existingRows.map((r) => [String(r.sku).toLowerCase(), r]));
 
   const result: ImportResult = {
     inserted: 0,
@@ -130,15 +153,20 @@ export async function importStockWorkbook(input: Uint8Array, filename = ""): Pro
     const categoryRaw = cell(row, "category").toLowerCase().replace(/[^a-z-]/g, "");
     const category = CATEGORIES.some((c) => c.slug === categoryRaw) ? categoryRaw : categorize(name);
     const details = cell(row, "details");
-    const existing = existingBySku.get(sku);
+    const skuKey = sku.toLowerCase();
+    const existing = existingBySku.get(skuKey);
 
     if (existing) {
+      // Same ID / SKU: add the quantity in the sheet to the stock already in the app.
       const description = details || existing.description || describeProduct(name, brand, category);
       const selling = sellingRaw !== "" ? parseNumber(sellingRaw) : Number(existing.selling_price) || 0;
+      const mergedCost = costRaw !== "" ? cost : Number(existing.cost) || 0;
+      const addQty = stockRaw === "" ? 0 : stock;
+      const mergedUnit = unit || existing.unit || "PCS";
       statements.push({
-        sql: `UPDATE products SET name = ?, description = ?, brand = ?, brands = ?, category = ?, unit = ?, stock = ?, cost = ?, selling_price = ?, updated_at = datetime('now')
-              WHERE sku = ?`,
-        params: [name, description, brand, brands, category, unit, stock, cost, selling, sku],
+        sql: `UPDATE products SET name = ?, description = ?, brand = ?, brands = ?, category = ?, unit = ?, stock = stock + ?, cost = ?, selling_price = ?, updated_at = datetime('now')
+              WHERE sku = ? COLLATE NOCASE`,
+        params: [name, description, brand, brands, category, mergedUnit, addQty, mergedCost, selling, existing.sku],
       });
       result.updated++;
     } else {
@@ -149,7 +177,7 @@ export async function importStockWorkbook(input: Uint8Array, filename = ""): Pro
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [sku, name, description, brand, brands, category, unit, stock, cost, selling],
       });
-      existingBySku.set(sku, { id: 0, sku, description, selling_price: selling, category });
+      existingBySku.set(skuKey, { id: 0, sku, description, selling_price: selling, category, cost, unit });
       result.inserted++;
     }
   }
@@ -183,42 +211,7 @@ function toBytes(wb: XLSX.WorkBook): Uint8Array<ArrayBuffer> {
   return new Uint8Array(out);
 }
 
-export async function exportStockWorkbook(): Promise<Uint8Array<ArrayBuffer>> {
-  const products = await listAllProducts(false);
-  const aoa: (string | number)[][] = [EXPORT_HEADERS];
-  products.forEach((p, i) => {
-    const stock = Number(p.stock) || 0;
-    const cost = Number(p.cost) || 0;
-    aoa.push([
-      i + 1,
-      p.sku,
-      p.name,
-      p.brands,
-      p.unit || "PCS",
-      stock,
-      Number(cost.toFixed(2)),
-      Number((stock * cost).toFixed(2)),
-      p.category,
-      Number((Number(p.selling_price) || 0).toFixed(2)),
-    ]);
-  });
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"] = [
-    { wch: 6 },
-    { wch: 15 },
-    { wch: 46 },
-    { wch: 20 },
-    { wch: 7 },
-    { wch: 8 },
-    { wch: 10 },
-    { wch: 12 },
-    { wch: 20 },
-    { wch: 13 },
-  ];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Stock");
-  return toBytes(wb);
-}
+export { exportStockWorkbook } from "./reports";
 
 export function stockTemplateWorkbook(): Uint8Array<ArrayBuffer> {
   const headers = [...EXPORT_HEADERS, "Description"];
@@ -268,7 +261,7 @@ export function stockTemplateWorkbook(): Uint8Array<ArrayBuffer> {
   const notes = XLSX.utils.aoa_to_sheet([
     ["How to use this template"],
     ["1. Keep the header row. Add one product per row below it."],
-    ["2. ID is the product code. Existing IDs are updated. New IDs are added."],
+    ["2. ID is the product code. If the ID already exists, its stock quantity is added to the current stock. New IDs are added as new products."],
     ["3. Stock can be zero or negative. Value is calculated as Stock x Cost."],
     ["4. Category is optional. Leave blank to let the app choose from the product name."],
     ["5. Selling Price is for invoices. It is never shown to customers."],

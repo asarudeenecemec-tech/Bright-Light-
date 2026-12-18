@@ -95,6 +95,10 @@ export async function getAdminUser(): Promise<SessionUser | null> {
   return user && user.role === "admin" ? user : null;
 }
 
+export function isGuestUser(user: { username?: string; role?: string } | null | undefined): boolean {
+  return !!user && user.role !== "admin" && String(user.username || "").toLowerCase() === "guest";
+}
+
 export function sanitizeUser(row: UserRow) {
   return toUser(row);
 }

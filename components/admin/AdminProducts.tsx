@@ -176,9 +176,10 @@ function ProductModal({
         }
       }
       onSaved(
-        product || savedId
-          ? `Saved changes to ${payload.name}${file ? " and updated its photo" : ""}.`
-          : `Added ${payload.name} to stock.`,
+        data?.message ||
+          (product || savedId
+            ? `Saved changes to ${payload.name}${file ? " and updated its photo" : ""}.`
+            : `Added ${payload.name} to stock.`),
       );
       onClose();
     } catch {
@@ -213,7 +214,7 @@ function ProductModal({
               <div>
                 <label className="label" htmlFor="p-sku">Product ID / SKU *</label>
                 <input id="p-sku" className="input font-mono text-[13px]" value={form.sku} onChange={(e) => set("sku", e.target.value)} placeholder="0550-005679" required maxLength={60} />
-                <p className="mt-1 text-[11px] text-slate-400">Must be unique. Import matches rows by this ID.</p>
+                <p className="mt-1 text-[11px] text-slate-400">If this ID already exists, the new stock quantity is added to the existing stock.</p>
               </div>
               <div>
                 <label className="label" htmlFor="p-brands">Brand(s)</label>
@@ -415,7 +416,7 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
                   </div>
                   <div className="rounded-xl bg-sky-50 p-3">
                     <p className="font-display text-2xl font-semibold text-sky-700">{result.updated}</p>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-600">Updated</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-600">Stock added</p>
                   </div>
                   <div className="rounded-xl bg-slate-100 p-3">
                     <p className="font-display text-2xl font-semibold text-slate-600">{result.skipped}</p>
@@ -437,9 +438,9 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">
                   <p className="font-bold text-navy-950">How the import works</p>
                   <ul className="mt-2 list-disc space-y-1 pl-4">
-                    <li>Rows with an existing <span className="font-semibold">ID / SKU</span> are updated. New IDs are added.</li>
+                    <li>Rows with an existing <span className="font-semibold">ID / SKU</span> add their Stock quantity to the stock already in the app. New IDs are added as new products.</li>
                     <li>Columns can be: ID, Name, Brands, Unit, Stock, Cost, Category, Selling Price.</li>
-                    <li>Product names, stock, cost, brand and category are updated. Invoices are not changed.</li>
+                    <li>Product details are updated from the sheet. Existing cost and selling price stay if the cell is blank. Invoices are not changed.</li>
                     <li>Accepted files: .xlsx, .xls, .csv (up to 12 MB).</li>
                   </ul>
                 </div>
@@ -617,7 +618,7 @@ export default function AdminProducts({
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setModal({ mode: "add" })} className="btn-primary btn-sm"><Plus className="h-3.5 w-3.5" /> Add product</button>
           <button onClick={() => setModal({ mode: "import" })} className="btn-dark btn-sm"><Upload className="h-3.5 w-3.5" /> Import Excel</button>
-          <a href="/api/admin/products/export" className="btn-outline btn-sm"><ArrowDownToLine className="h-3.5 w-3.5" /> Download stock Excel</a>
+          <a href="/api/admin/products/export" className="btn-outline btn-sm" title="Excel file with Dashboard sheet + Stock sheet"><ArrowDownToLine className="h-3.5 w-3.5" /> Download Excel (Dashboard + Stock)</a>
           <a href="/api/admin/products/template" className="btn-outline btn-sm"><FileSpreadsheet className="h-3.5 w-3.5" /> Template</a>
         </div>
       </div>

@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {};
+const devOrigins = (process.env.NEXT_DEV_ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const nextConfig: NextConfig = {
+  ...(devOrigins.length ? { allowedDevOrigins: devOrigins } : {}),
+};
 
 export default nextConfig;
 
