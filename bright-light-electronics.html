@@ -452,7 +452,16 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
     "electronics": function (n, b) { return b + " — " + n + ". A practical gadget for your desk, home or travel bag."; },
     "accessories": function (n) { return n + ". A handy everyday extra for your phone or tablet."; }
   };
-  var PRODUCTS = BL.products.map(function (r, i) {
+  function readLocalProducts() {
+    try {
+      var saved = localStorage.getItem("ble_stock");
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function baseProducts() {
+    return BL.products.map(function (r, i) {
     var brands = (r[2] || "Others").trim();
     var brand = brands.split(",")[0].trim() || "Others";
     var cat = CATS[r[4]];
@@ -465,7 +474,76 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
       cat: cat.slug, catName: cat.name, catIdx: r[4], description: (DESC[cat.slug] || DESC.accessories)(r[1], brand),
       stock: stock, status: status, statusLabel: label
     };
-  });
+    });
+  }
+  var PRODUCTS = (function () {
+    var saved = readLocalProducts();
+    return Array.isArray(saved) && saved.every(function (p) {
+      return p && typeof p.sku === "string" && typeof p.name === "string" && Number.isFinite(Number(p.stock));
+    }) ? saved : baseProducts();
+  })();
+  var invoices = (function () {
+    try {
+      var saved = localStorage.getItem("ble_invoices");
+      var records = saved ? JSON.parse(saved) : [];
+      return Array.isArray(records) ? records.filter(function (i) {
+        return i && typeof i.no === "string" && Array.isArray(i.items) && i.items.every(function (it) {
+          return it && typeof it.sku === "string" && Number.isFinite(Number(it.quantity)) && Number(it.quantity) > 0;
+        });
+      }) : [];
+    } catch (e) {
+      return [];
+    }
+  })();
+  var returns = (function () {
+    try {
+      var saved = localStorage.getItem("ble_returns");
+      var records = saved ? JSON.parse(saved) : [];
+      return Array.isArray(records) ? records.filter(function (r) {
+        return r && typeof r.invoiceNo === "string" && typeof r.name === "string" && Number.isFinite(Number(r.quantity)) && Number(r.quantity) > 0;
+      }) : [];
+    } catch (e) {
+      return [];
+    }
+  })();
+  function snapshotAdminState() {
+    return {
+      products: JSON.parse(JSON.stringify(PRODUCTS)),
+      invoices: JSON.parse(JSON.stringify(invoices)),
+      returns: JSON.parse(JSON.stringify(returns)),
+      stockRaw: localStorage.getItem("ble_stock"),
+      updatedRaw: localStorage.getItem("ble_stock_updated"),
+      invoicesRaw: localStorage.getItem("ble_invoices"),
+      returnsRaw: localStorage.getItem("ble_returns")
+    };
+  }
+  function commitAdminState(snapshot) {
+    try {
+      localStorage.setItem("ble_stock", JSON.stringify(PRODUCTS));
+      localStorage.setItem("ble_invoices", JSON.stringify(invoices));
+      localStorage.setItem("ble_returns", JSON.stringify(returns));
+      localStorage.setItem("ble_stock_updated", new Date().toISOString());
+      return true;
+    } catch (e) {
+      PRODUCTS = snapshot.products;
+      invoices = snapshot.invoices;
+      returns = snapshot.returns;
+      var restoreFailed = false;
+      [["ble_stock", snapshot.stockRaw], ["ble_stock_updated", snapshot.updatedRaw], ["ble_invoices", snapshot.invoicesRaw], ["ble_returns", snapshot.returnsRaw]].forEach(function (entry) {
+        try {
+          if (entry[1] === null) localStorage.removeItem(entry[0]);
+          else localStorage.setItem(entry[0], entry[1]);
+        } catch (ignored) { restoreFailed = true; }
+      });
+      toast(restoreFailed ? "Could not save this change, and browser storage could not fully restore the previous data. Export a backup before continuing." : "Could not save this change in the browser. The previous stock and invoice data were restored.");
+      return false;
+    }
+  }
+  function refreshProduct(p) {
+    p.stock = Math.trunc(Number(p.stock) || 0);
+    p.status = p.stock <= 0 ? "out" : p.stock <= 3 ? "low" : "in";
+    p.statusLabel = p.stock <= 0 ? "Out of stock" : p.stock <= 3 ? "Low stock" : "In stock";
+  }
   function haystack(p) { return (p.name + " " + p.sku + " " + p.brands.join(" ") + " " + p.catName + " " + p.description).toLowerCase(); }
   function filterProducts(f) {
     var q = (f.q || "").trim().toLowerCase();
@@ -504,6 +582,20 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
   })();
   var CAT_COUNTS = {};
   PRODUCTS.forEach(function (p) { CAT_COUNTS[p.cat] = (CAT_COUNTS[p.cat] || 0) + 1; });
+  function rebuildProductStats() {
+    var map = {};
+    CAT_COUNTS = {};
+    PRODUCTS.forEach(function (p) {
+      CAT_COUNTS[p.cat] = (CAT_COUNTS[p.cat] || 0) + 1;
+      p.brands.forEach(function (b) {
+        var s = map[b] || (map[b] = { name: b, products: 0, inStock: 0, totalUnits: 0 });
+        s.products++;
+        if (p.status !== "out") s.inStock++;
+        if (p.stock > 0) s.totalUnits += p.stock;
+      });
+    });
+    BRAND_STATS = Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.products - a.products || a.name.localeCompare(b.name); });
+  }
   function fmt(n) { return Number(n || 0).toLocaleString("en-US"); }
   function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
@@ -1051,24 +1143,91 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
   }
 
   /* ---------- Admin view (standalone summary) ---------- */
+  var adminQuery = "";
+  var adminEditSku = "";
+  var returnInvoiceSearch = "";
   function adminView() {
     var units = 0, out = 0, low = 0; PRODUCTS.forEach(function (p) { units += Math.max(0, p.stock); if (p.status === "out") out++; if (p.status === "low") low++; });
     var enq = LS.get("enquiries", []);
+    var editing = adminEditSku ? PRODUCTS.filter(function (p) { return p.sku === adminEditSku; })[0] : null;
+    var filtered = PRODUCTS.filter(function (p) {
+      var q = adminQuery.toLowerCase();
+      return !q || (p.sku + " " + p.name + " " + p.brand + " " + p.catName).toLowerCase().indexOf(q) !== -1;
+    });
+    var rows = filtered.slice(0, 100).map(function (p) {
+      return '<tr style="border-top:1px solid var(--n100)"><td style="padding:.65rem .75rem;font-family:ui-monospace,monospace;font-size:12px">' + esc(p.sku) + '</td>' +
+        '<td style="padding:.65rem .75rem"><b>' + esc(p.name) + '</b><small style="display:block;color:var(--n500)">' + esc(p.brand) + ' · ' + esc(p.catName) + '</small></td>' +
+        '<td style="padding:.65rem .75rem">' + badge(p.status, p.stock + " · " + p.statusLabel) + '</td>' +
+        '<td style="padding:.65rem .75rem;white-space:nowrap"><button class="btn btn-outline btn-sm" data-action="edit-product" data-sku="' + esc(p.sku) + '">Edit</button> ' +
+        '<button class="btn btn-outline btn-sm" style="color:#be123c" data-action="delete-product" data-sku="' + esc(p.sku) + '">Delete</button></td></tr>';
+    }).join("");
+    var categoryOptions = CATS.map(function (c) {
+      return '<option value="' + esc(c.slug) + '"' + (editing && editing.cat === c.slug ? " selected" : "") + '>' + esc(c.name) + '</option>';
+    }).join("");
+    var saleProducts = PRODUCTS.filter(function (p) { return p.stock > 0; });
+    var invoiceRows = invoices.slice().reverse().slice(0, 30).map(function (inv) {
+      return '<tr style="border-top:1px solid var(--n100)"><td style="padding:.65rem .75rem;font-family:ui-monospace,monospace">' + esc(inv.no) + '</td>' +
+        '<td style="padding:.65rem .75rem">' + esc(inv.customer || "Walk-in customer") + '<small style="display:block;color:var(--n500)">' + esc(inv.date) + '</small></td>' +
+        '<td style="padding:.65rem .75rem">' + esc((inv.items || []).map(function (it) { return it.name + " × " + it.quantity; }).join(", ")) + '</td>' +
+        '<td style="padding:.65rem .75rem;white-space:nowrap">' + fmt(inv.total) + ' AED</td>' +
+        '<td style="padding:.65rem .75rem;white-space:nowrap"><button class="btn btn-outline btn-sm" data-action="print-invoice" data-id="' + esc(inv.no) + '">Print / PDF</button></td></tr>';
+    }).join("");
+    var returnInvoice = invoices.filter(function (inv) {
+      return !returnInvoiceSearch || inv.no.toLowerCase() === returnInvoiceSearch.toLowerCase();
+    });
+    var returnOptions = [];
+    returnInvoice.forEach(function (inv) {
+      (inv.items || []).forEach(function (it, i) {
+        var left = Number(it.quantity) - Number(it.returnedQty || 0);
+        if (left > 0) returnOptions.push('<option value="' + esc(inv.no) + '|' + i + '">' + esc(inv.no + " · " + it.name + " · " + left + " left") + '</option>');
+      });
+    });
+    var returnRows = returns.slice().reverse().slice(0, 20).map(function (r) {
+      return '<tr style="border-top:1px solid var(--n100)"><td style="padding:.6rem .75rem">' + esc(r.invoiceNo) + '</td><td style="padding:.6rem .75rem">' + esc(r.name) + '</td><td style="padding:.6rem .75rem">' + esc(r.quantity) + '</td><td style="padding:.6rem .75rem">' + fmt(r.refund) + ' AED</td></tr>';
+    }).join("");
     return '<div class="page-hero"><div class="bg-grid" style="position:absolute;inset:0;opacity:.5"></div><div class="blob"></div><div class="container">' +
       '<span class="eyebrow light">' + ic("LayoutDashboard") + 'Admin panel</span><h1 style="font-size:2rem">Shop overview.</h1>' +
-      '<p>This is a read-only overview for the GitHub Pages storefront. It cannot change products or shared shop stock.</p></div></div>' +
+      '<p>Manage stock, record sales and process returns for this browser.</p></div></div>' +
       '<section class="container" style="padding-top:2rem;padding-bottom:3rem">' +
-      '<div class="alert info">GitHub Pages only hosts static files. To add, edit or delete stock, import Excel, create invoices, process returns, or manage customer enquiries, the admin must use the server-backed app. This page only displays catalogue totals; browser demo data is not shared with the shop.</div>' +
+      '<div class="alert info"><b>Browser-only admin:</b> GitHub Pages has no database or secure admin login. Changes are saved only in this browser on this device; customers on other devices will not see them. Do not enter confidential costs or customer data here. Export a backup CSV regularly.</div>' +
       '<div class="stat-grid mt-5">' +
-        [["Stock lines", fmt(PRODUCTS.length)], ["Units on shelf", fmt(units)], ["Brands", fmt(BRAND_STATS.length)], ["Out of stock", fmt(out)], ["Low stock", fmt(low)], ["Categories", fmt(CATS.length)], ["Brands in stock", fmt(BRAND_STATS.length)], ["Local enquiries", fmt(enq.length)]].map(function (s) {
+        [["Stock lines", fmt(PRODUCTS.length)], ["Units on shelf", fmt(units)], ["Brands", fmt(BRAND_STATS.length)], ["Out of stock", fmt(out)], ["Low stock", fmt(low)], ["Invoices", fmt(invoices.length)], ["Returns", fmt(returns.length)], ["Local enquiries", fmt(enq.length)]].map(function (s) {
           return '<div class="stat"><small>' + s[0] + '</small><b>' + s[1] + '</b></div>';
         }).join("") + '</div>' +
-      '<h2 class="font-display mt-8" style="margin-bottom:0;font-size:1.5rem;font-weight:600">Low stock watch</h2>' +
-      '<div class="card mt-4" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:var(--n400);font-size:11px;text-transform:uppercase;letter-spacing:.08em">' +
-      '<th style="padding:.75rem 1rem">Code</th><th style="padding:.75rem 1rem">Product</th><th style="padding:.75rem 1rem">Brand</th><th style="padding:.75rem 1rem">Stock</th></tr></thead><tbody>' +
-      PRODUCTS.filter(function (p) { return p.status === "out"; }).slice(0, 12).map(function (p) {
-        return '<tr style="border-top:1px solid var(--n100)"><td style="padding:.625rem 1rem;font-family:ui-monospace,monospace;font-size:12px;color:var(--n600)">' + esc(p.sku) + '</td><td style="padding:.625rem 1rem;font-weight:600"><a href="#/product/' + p.id + '">' + esc(p.name) + '</a></td><td style="padding:.625rem 1rem;color:var(--n500)">' + esc(p.brand) + '</td><td style="padding:.625rem 1rem">' + badge(p.status, p.statusLabel) + '</td></tr>';
-      }).join("") + '</tbody></table></div></section>';
+      '<div class="mt-8 card" style="padding:1.25rem"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem"><div><h2 class="font-display" style="margin:0;font-size:1.5rem">Stock management</h2><p class="text-xs muted" style="margin:.25rem 0 0">Add stock, edit products, or remove catalogue items.</p></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:.5rem"><button class="btn btn-outline btn-sm" data-action="export-stock">Export CSV</button><button class="btn btn-outline btn-sm" data-action="import-stock">Import CSV</button><input id="admin-import-file" type="file" accept=".csv,text/csv" style="display:none"></div></div>' +
+      '<form data-action="admin-search" style="display:flex;gap:.5rem;margin-top:1rem"><input class="input" name="q" value="' + esc(adminQuery) + '" placeholder="Search ID, product or brand" style="max-width:28rem"><button class="btn btn-dark btn-sm">Search</button></form>' +
+      '<form data-action="save-product" class="card mt-4" style="padding:1rem;background:var(--n50)"><h3 style="margin:0 0 .75rem;font-size:1rem">' + (editing ? "Edit " + esc(editing.name) : "Add a product or receive stock") + '</h3>' +
+      '<input type="hidden" name="editingSku" value="' + (editing ? esc(editing.sku) : "") + '">' +
+      '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.65rem">' +
+      '<label class="field"><span class="text-xs bold">Product ID / SKU *</span><input class="input" name="sku" required maxlength="60"' + (editing ? " readonly" : "") + ' value="' + (editing ? esc(editing.sku) : "") + '"></label>' +
+      '<label class="field"><span class="text-xs bold">Name *</span><input class="input" name="name" required maxlength="200" value="' + (editing ? esc(editing.name) : "") + '"></label>' +
+      '<label class="field"><span class="text-xs bold">Brand</span><input class="input" name="brand" maxlength="80" value="' + (editing ? esc(editing.brand) : "") + '"></label>' +
+      '<label class="field"><span class="text-xs bold">Category</span><select class="input" name="category"><option value="">Auto / current</option>' + categoryOptions + '</select></label>' +
+      '<label class="field"><span class="text-xs bold">' + (editing ? "Set stock to" : "Quantity to add") + '</span><input class="input" name="stock" type="number" step="1" min="0" value="' + (editing ? Number(editing.stock) : 0) + '" required></label>' +
+      '<label class="field"><span class="text-xs bold">Cost per item (AED)</span><input class="input" name="cost" type="number" min="0" step="0.01" value="' + (editing && editing.cost != null ? Number(editing.cost) : "") + '"></label>' +
+      '<label class="field"><span class="text-xs bold">Selling price (AED)</span><input class="input" name="sellingPrice" type="number" min="0" step="0.01" value="' + (editing && editing.sellingPrice != null ? Number(editing.sellingPrice) : "") + '"></label></div>' +
+      '<div style="display:flex;gap:.5rem;margin-top:.75rem"><button class="btn btn-primary btn-sm">' + (editing ? "Save product" : "Add product / stock") + '</button>' + (editing ? '<button type="button" class="btn btn-outline btn-sm" data-action="cancel-edit">Cancel</button>' : '') + '</div></form>' +
+      '<div class="card mt-4" style="overflow:auto;max-height:520px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead style="position:sticky;top:0;background:#fff"><tr style="text-align:left;color:var(--n500);font-size:11px;text-transform:uppercase"><th style="padding:.7rem">ID</th><th style="padding:.7rem">Product</th><th style="padding:.7rem">Stock</th><th style="padding:.7rem">Actions</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" style="padding:1.5rem;text-align:center">No matching products.</td></tr>') + '</tbody></table></div>' +
+      '<p class="text-xs muted mt-2">Showing ' + fmt(Math.min(100, filtered.length)) + ' of ' + fmt(filtered.length) + ' matching products.</p></div>' +
+      '<div class="mt-8 card" style="padding:1.25rem"><h2 class="font-display" style="margin:0;font-size:1.5rem">Create invoice</h2><p class="text-xs muted mt-2">A completed sale deducts stock. Use Print / PDF to save the receipt.</p>' +
+      '<form data-action="create-invoice" class="grid mt-4" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.65rem">' +
+      '<label class="field"><span class="text-xs bold">Product</span><select class="input" name="productSku" required>' + saleProducts.map(function (p) { return '<option value="' + esc(p.sku) + '" data-price="' + Number(p.sellingPrice || 0) + '">' + esc(p.name + " (" + p.stock + " available)") + '</option>'; }).join("") + '</select></label>' +
+      '<label class="field"><span class="text-xs bold">Quantity</span><input class="input" type="number" name="quantity" min="1" step="1" value="1" required></label>' +
+      '<label class="field"><span class="text-xs bold">Sale price per item (AED)</span><input class="input" type="number" name="price" min="0" step="0.01" value="' + (saleProducts.length ? Number(saleProducts[0].sellingPrice || 0) : 0) + '" required></label>' +
+      '<label class="field"><span class="text-xs bold">Customer (optional)</span><input class="input" name="customer" maxlength="100"></label>' +
+      '<div style="align-self:end"><button class="btn btn-primary btn-sm">Create invoice & deduct stock</button></div></form>' +
+      '<div class="card mt-4" style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:var(--n500);font-size:11px;text-transform:uppercase"><th style="padding:.7rem">Invoice</th><th style="padding:.7rem">Customer / Date</th><th style="padding:.7rem">Items</th><th style="padding:.7rem">Total</th><th style="padding:.7rem">Receipt</th></tr></thead><tbody>' + (invoiceRows || '<tr><td colspan="5" style="padding:1rem;text-align:center">No invoices yet.</td></tr>') + '</tbody></table></div></div>' +
+      '<div class="mt-8 card" style="padding:1.25rem"><h2 class="font-display" style="margin:0;font-size:1.5rem">Process a return</h2><p class="text-xs muted mt-2">Find the invoice, choose its item, then enter the returned quantity and refund price. Stock is restored.</p>' +
+      '<form data-action="find-return-invoice" class="grid mt-4" style="grid-template-columns:minmax(180px,300px) auto;gap:.5rem"><input class="input" name="invoiceNo" placeholder="Invoice number, e.g. INV-1001" value="' + esc(returnInvoiceSearch) + '" required><button class="btn btn-outline btn-sm">Find invoice</button></form>' +
+      '<form data-action="process-return" class="grid mt-3" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.65rem">' +
+      '<label class="field"><span class="text-xs bold">Invoice item</span><select class="input" name="line" required>' + returnOptions.join("") + '</select></label>' +
+      '<label class="field"><span class="text-xs bold">Quantity</span><input class="input" name="quantity" type="number" min="1" step="1" value="1" required></label>' +
+      '<label class="field"><span class="text-xs bold">Refund per item (AED)</span><input class="input" name="price" type="number" min="0" step="0.01" value="0" required></label>' +
+      '<div style="align-self:end"><button class="btn btn-dark btn-sm"' + (returnOptions.length ? "" : " disabled") + '>Record return & restore stock</button></div></form>' +
+      '<div class="card mt-4" style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:var(--n500);font-size:11px;text-transform:uppercase"><th style="padding:.65rem">Invoice</th><th style="padding:.65rem">Product</th><th style="padding:.65rem">Qty</th><th style="padding:.65rem">Refund</th></tr></thead><tbody>' + (returnRows || '<tr><td colspan="4" style="padding:1rem;text-align:center">No returns recorded.</td></tr>') + '</tbody></table></div>' +
+      '<button class="btn btn-outline btn-sm mt-4" data-action="export-backup">Download stock backup (CSV)</button>' +
+      '</div></section>';
   }
 
   /* ---------- Router ---------- */
@@ -1125,11 +1284,93 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
   }
   function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 
+  function csvCell(value) {
+    var text = String(value == null ? "" : value);
+    if (/^[=+\-@]/.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+  function downloadText(name, text, type) {
+    var blob = new Blob([text], { type: type || "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+  function stockCSV() {
+    var lines = [["ID", "Name", "Brand", "Category", "Stock", "Cost", "Selling Price", "Description"]];
+    PRODUCTS.forEach(function (p) {
+      lines.push([p.sku, p.name, p.brands.join(", "), p.cat, p.stock, p.cost || 0, p.sellingPrice || 0, p.description || ""]);
+    });
+    return lines.map(function (row) { return row.map(csvCell).join(","); }).join("\r\n");
+  }
+  function parseCSV(text) {
+    var rows = [], row = [], cell = "", quoted = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(cell); rows.push(row); row = []; cell = "";
+      } else cell += c;
+    }
+    if (quoted) throw new Error("Unclosed quoted CSV field.");
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+  function printInvoice(inv) {
+    var w = window.open("", "_blank");
+    if (!w) { toast("Allow pop-ups to print this invoice."); return; }
+    var body = (inv.items || []).map(function (it) {
+      return "<tr><td>" + esc(it.name) + "</td><td>" + esc(it.quantity) + "</td><td>" + fmt(it.unitPrice) + " AED</td><td>" + fmt(it.quantity * it.unitPrice) + " AED</td></tr>";
+    }).join("");
+    w.document.write("<!doctype html><html><head><title>" + esc(inv.no) + "</title><style>body{font:14px Arial,sans-serif;max-width:760px;margin:40px auto;color:#14233b}h1{margin-bottom:4px}small{color:#64748b}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{text-align:left;padding:10px;border-bottom:1px solid #ddd}.total{text-align:right;font-size:20px;margin-top:24px}@media print{button{display:none}}</style></head><body><h1>" + esc(SHOP.name) + "</h1><small>" + esc(SHOP.address) + " · " + esc(SHOP.phone) + "</small><hr><h2>Invoice " + esc(inv.no) + "</h2><p>Date: " + esc(inv.date) + "<br>Customer: " + esc(inv.customer || "Walk-in customer") + "</p><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>" + body + "</tbody></table><p class=\"total\">Total: <b>" + fmt(inv.total) + " AED</b></p><button onclick=\"window.print()\">Print / Save PDF</button><script>window.onload=function(){window.print()}<\\/script></body></html>");
+    w.document.close();
+  }
+
   /* ---------- Events ---------- */
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest ? ev.target.closest("[data-action]") : null;
     if (!el) return;
     var act = el.getAttribute("data-action");
+    if (act === "edit-product") { adminEditSku = el.getAttribute("data-sku"); render(false); return; }
+    if (act === "cancel-edit") { adminEditSku = ""; render(false); return; }
+    if (act === "delete-product") {
+      var deleteSku = el.getAttribute("data-sku");
+      var deleteProduct = PRODUCTS.filter(function (p) { return p.sku === deleteSku; })[0];
+      if (invoices.some(function (inv) { return inv.items.some(function (it) { return it.sku === deleteSku; }); })) {
+        toast("This product has invoice history. Keep it in the catalogue so returns can be processed.");
+        return;
+      }
+      if (deleteProduct && window.confirm("Delete " + deleteProduct.name + " (" + deleteProduct.sku + ") from this browser's catalogue?")) {
+        var snapshot = snapshotAdminState();
+        PRODUCTS = PRODUCTS.filter(function (p) { return p.sku !== deleteSku; });
+        if (commitAdminState(snapshot)) { rebuildProductStats(); render(false); toast("Product removed from this browser."); }
+      }
+      return;
+    }
+    if (act === "export-stock" || act === "export-backup") {
+      downloadText("bright-light-stock-" + new Date().toISOString().slice(0, 10) + ".csv", "\ufeff" + stockCSV());
+      return;
+    }
+    if (act === "import-stock") {
+      var importInput = document.getElementById("admin-import-file");
+      if (importInput) importInput.click();
+      return;
+    }
+    if (act === "print-invoice") {
+      var printRecord = invoices.filter(function (i) { return i.no === el.getAttribute("data-id"); })[0];
+      if (printRecord) printInvoice(printRecord);
+      return;
+    }
     if (act === "toggle-menu") { menuOpen = !menuOpen; renderHeader(currentRoute); return; }
     if (act === "close-menu") { menuOpen = false; setTimeout(function () { renderHeader(currentRoute); }, 0); return; }
     if (act === "logout") {
@@ -1160,14 +1401,158 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
   document.addEventListener("change", function (ev) {
     var el = ev.target;
     if (!el || !el.getAttribute) return;
+    if (el.id === "admin-import-file") {
+      var file = el.files && el.files[0];
+      if (!file) return;
+      file.text().then(function (text) {
+        var rows = parseCSV(text.replace(/^\uFEFF/, ""));
+        if (rows.length < 2) { toast("The CSV file has no product rows."); return; }
+        var headers = rows[0].map(function (h) { return h.trim().toLowerCase().replace(/[^a-z0-9]/g, ""); });
+        var col = function (names) { for (var n = 0; n < names.length; n++) { var i = headers.indexOf(names[n]); if (i !== -1) return i; } return -1; };
+        var idCol = col(["id", "sku", "code", "itemcode"]);
+        var nameCol = col(["name", "product", "productname"]);
+        var stockCol = col(["stock", "qty", "quantity"]);
+        var brandCol = col(["brand", "brands"]), catCol = col(["category", "type"]);
+        var costCol = col(["cost", "costprice", "unitcost"]);
+        var priceCol = col(["sellingprice", "price", "saleprice"]);
+        if (idCol < 0 || nameCol < 0) { toast("CSV needs ID and Name columns."); return; }
+        var snapshot = snapshotAdminState();
+        var added = 0, newLines = 0, skipped = 0;
+        rows.slice(1).forEach(function (row) {
+          var sku = String(row[idCol] || "").trim().replace(/\.0$/, "");
+          var name = String(row[nameCol] || "").trim();
+          if (!sku || !name) { skipped++; return; }
+          var rawQty = stockCol < 0 || String(row[stockCol] || "").trim() === "" ? "0" : String(row[stockCol]).replace(/,/g, "");
+          var qty = Number(rawQty);
+          if (!Number.isSafeInteger(qty) || qty < 0) { skipped++; return; }
+          var cost = costCol < 0 || String(row[costCol] || "").trim() === "" ? null : Number(String(row[costCol]).replace(/,/g, ""));
+          var price = priceCol < 0 || String(row[priceCol] || "").trim() === "" ? null : Number(String(row[priceCol]).replace(/,/g, ""));
+          if ((cost !== null && (!Number.isFinite(cost) || cost < 0 || cost > 1000000000)) || (price !== null && (!Number.isFinite(price) || price < 0 || price > 1000000000))) { skipped++; return; }
+          var existing = PRODUCTS.filter(function (p) { return p.sku.toLowerCase() === sku.toLowerCase(); })[0];
+          if (existing) {
+            if (!Number.isSafeInteger(existing.stock + qty)) { skipped++; return; }
+            existing.stock += qty;
+            refreshProduct(existing);
+            if (cost !== null) existing.cost = cost;
+            if (price !== null) existing.sellingPrice = price;
+            added++;
+          }
+          else {
+            var brand = String(brandCol < 0 ? "" : row[brandCol] || "Others").trim() || "Others";
+            var catSlug = String(catCol < 0 ? "" : row[catCol] || "").trim();
+            var catIndexValue = CATS.findIndex(function (c) { return c.slug === catSlug; });
+            if (catIndexValue < 0) catIndexValue = 15;
+            var cat = CATS[catIndexValue];
+            PRODUCTS.push({ id: Date.now() + newLines, sku: sku, name: name, brand: brand.split(",")[0].trim(), brands: brand.split(",").map(function (b) { return b.trim(); }), cat: cat.slug, catName: cat.name, catIdx: catIndexValue, description: (DESC[cat.slug] || DESC.accessories)(name, brand), stock: qty, status: "out", statusLabel: "Out of stock", cost: cost === null ? 0 : cost, sellingPrice: price === null ? 0 : price });
+            refreshProduct(PRODUCTS[PRODUCTS.length - 1]); newLines++;
+          }
+        });
+        if (commitAdminState(snapshot)) { rebuildProductStats(); render(false); toast("CSV imported: " + added + " existing IDs increased, " + newLines + " new products added, " + skipped + " rows skipped."); }
+      }).catch(function () { toast("Could not read the CSV file."); });
+      el.value = "";
+      return;
+    }
     var act = el.getAttribute("data-action");
     if (act === "sort") { ex.sort = el.value; ex.page = 1; go(exploreQuery()); return; }
     if (act === "brand") { ex.brand = el.value; ex.page = 1; go(exploreQuery()); return; }
+    if (el.name === "productSku" && el.form && el.form.getAttribute("data-action") === "create-invoice") {
+      var selectedProduct = PRODUCTS.filter(function (p) { return p.sku === el.value; })[0];
+      if (selectedProduct) el.form.elements.price.value = Number(selectedProduct.sellingPrice || 0);
+    }
   });
   document.addEventListener("submit", function (ev) {
     var form = ev.target;
     if (!form || !form.getAttribute) return;
     var act = form.getAttribute("data-action");
+    if (act === "admin-search") {
+      ev.preventDefault();
+      adminQuery = String(new FormData(form).get("q") || "").trim().slice(0, 100);
+      render(false);
+      return;
+    }
+    if (act === "save-product") {
+      ev.preventDefault();
+      var productForm = new FormData(form);
+      var skuValue = String(productForm.get("sku") || "").trim();
+      var productName = String(productForm.get("name") || "").trim();
+      var stockValue = Number(productForm.get("stock"));
+      if (!skuValue || !productName || !Number.isSafeInteger(stockValue) || stockValue < 0) { toast("Enter a product ID, name and a whole stock quantity of zero or more."); return; }
+      var costRaw = String(productForm.get("cost") || "").trim();
+      var priceRaw = String(productForm.get("sellingPrice") || "").trim();
+      var costValue = costRaw ? Number(costRaw) : null;
+      var priceValue = priceRaw ? Number(priceRaw) : null;
+      if ((costValue !== null && (!Number.isFinite(costValue) || costValue < 0 || costValue > 1000000000)) || (priceValue !== null && (!Number.isFinite(priceValue) || priceValue < 0 || priceValue > 1000000000))) { toast("Cost and selling price must be between zero and one billion AED."); return; }
+      var oldSku = String(productForm.get("editingSku") || "");
+      var collision = PRODUCTS.filter(function (p) { return p.sku.toLowerCase() === skuValue.toLowerCase() && p.sku !== oldSku; })[0];
+      var brandValue = String(productForm.get("brand") || "Others").trim() || "Others";
+      var brandList = brandValue.split(",").map(function (b) { return b.trim(); }).filter(Boolean);
+      var categoryValue = String(productForm.get("category") || "");
+      var edited = oldSku ? PRODUCTS.filter(function (p) { return p.sku === oldSku; })[0] : null;
+      var snapshot = snapshotAdminState();
+      if (edited) {
+        if (collision) { toast("That product ID already exists."); return; }
+        edited.sku = skuValue; edited.name = productName; edited.brand = brandList[0] || "Others"; edited.brands = brandList.length ? brandList : ["Others"];
+        if (categoryValue) { var ec = CATS.findIndex(function (c) { return c.slug === categoryValue; }); if (ec >= 0) { edited.cat = CATS[ec].slug; edited.catName = CATS[ec].name; edited.catIdx = ec; } }
+        edited.stock = stockValue;
+        if (costValue !== null) edited.cost = costValue;
+        if (priceValue !== null) edited.sellingPrice = priceValue;
+        edited.description = (DESC[edited.cat] || DESC.accessories)(edited.name, edited.brand);
+        adminEditSku = "";
+      } else if (collision) {
+        if (!Number.isSafeInteger(collision.stock + stockValue)) { toast("The resulting stock quantity is too large."); return; }
+        collision.stock += stockValue;
+        if (costValue !== null) collision.cost = costValue;
+        if (priceValue !== null) collision.sellingPrice = priceValue;
+      } else {
+        var ci = CATS.findIndex(function (c) { return c.slug === categoryValue; });
+        if (ci < 0) ci = 15;
+        var category = CATS[ci];
+        PRODUCTS.push({ id: Date.now(), sku: skuValue, name: productName, brand: brandList[0] || "Others", brands: brandList.length ? brandList : ["Others"], cat: category.slug, catName: category.name, catIdx: ci, description: (DESC[category.slug] || DESC.accessories)(productName, brandList[0] || "Others"), stock: stockValue, status: "out", statusLabel: "Out of stock", cost: costValue === null ? 0 : costValue, sellingPrice: priceValue === null ? 0 : priceValue });
+      }
+      PRODUCTS.forEach(refreshProduct);
+      if (commitAdminState(snapshot)) { rebuildProductStats(); render(false); toast(edited ? "Product updated." : collision ? "Stock added to existing product." : "Product added."); }
+      return;
+    }
+    if (act === "find-return-invoice") {
+      ev.preventDefault();
+      var invoiceNo = String(new FormData(form).get("invoiceNo") || "").trim();
+      returnInvoiceSearch = invoices.some(function (i) { return i.no.toLowerCase() === invoiceNo.toLowerCase(); }) ? invoices.filter(function (i) { return i.no.toLowerCase() === invoiceNo.toLowerCase(); })[0].no : invoiceNo;
+      render(false);
+      if (!invoices.some(function (i) { return i.no.toLowerCase() === invoiceNo.toLowerCase(); })) toast("Invoice not found. Check the number.");
+      return;
+    }
+    if (act === "create-invoice") {
+      ev.preventDefault();
+      var invForm = new FormData(form);
+      var sellSku = String(invForm.get("productSku") || "");
+      var sellProduct = PRODUCTS.filter(function (p) { return p.sku === sellSku; })[0];
+      var sellQty = Number(invForm.get("quantity")), sellPrice = Number(invForm.get("price"));
+      if (!sellProduct || !Number.isSafeInteger(sellQty) || sellQty < 1 || sellQty > sellProduct.stock || !Number.isFinite(sellPrice) || sellPrice < 0 || sellPrice > 1000000000) { toast("Check the selected product, available stock, quantity and price."); return; }
+      var nextNumber = invoices.reduce(function (max, i) { return Math.max(max, Number(String(i.no).replace(/\D/g, "")) || 1000); }, 1000) + 1;
+      var invoice = { no: "INV-" + nextNumber, customer: String(invForm.get("customer") || "").trim(), date: new Date().toLocaleString("en-AE"), total: Number((sellQty * sellPrice).toFixed(2)), items: [{ sku: sellProduct.sku, name: sellProduct.name, quantity: sellQty, unitPrice: sellPrice, returnedQty: 0 }] };
+      var snapshot = snapshotAdminState();
+      sellProduct.stock -= sellQty;
+      invoices.push(invoice);
+      if (commitAdminState(snapshot)) { rebuildProductStats(); render(false); toast("Invoice " + invoice.no + " created; stock reduced."); }
+      return;
+    }
+    if (act === "process-return") {
+      ev.preventDefault();
+      var returnForm = new FormData(form);
+      var lineParts = String(returnForm.get("line") || "").split("|");
+      var returnRecord = invoices.filter(function (i) { return i.no === lineParts[0]; })[0];
+      var lineIndex = Number(lineParts[1]);
+      var returnItem = returnRecord && returnRecord.items[lineIndex];
+      var returnQty = Number(returnForm.get("quantity")), returnPrice = Number(returnForm.get("price"));
+      var returnProduct = returnItem && PRODUCTS.filter(function (p) { return p.sku === returnItem.sku; })[0];
+      if (!returnRecord || !returnItem || !returnProduct || !Number.isSafeInteger(returnQty) || returnQty < 1 || returnQty > returnItem.quantity - Number(returnItem.returnedQty || 0) || !Number.isFinite(returnPrice) || returnPrice < 0 || returnPrice > 1000000000 || !Number.isSafeInteger(returnProduct.stock + returnQty)) { toast("Check invoice, unreturned quantity and refund amount."); return; }
+      var snapshot = snapshotAdminState();
+      returnItem.returnedQty = Number(returnItem.returnedQty || 0) + returnQty;
+      returnProduct.stock += returnQty;
+      returns.push({ invoiceNo: returnRecord.no, name: returnItem.name, quantity: returnQty, refund: Number((returnQty * returnPrice).toFixed(2)), date: new Date().toLocaleString("en-AE") });
+      if (commitAdminState(snapshot)) { rebuildProductStats(); render(false); toast("Return recorded and stock restored."); }
+      return;
+    }
     if (act === "login") {
       ev.preventDefault();
       var fd = new FormData(form);
