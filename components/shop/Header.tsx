@@ -112,15 +112,21 @@ export default function Header({ user }: { user: SessionUser | null }) {
             >
               <Search className="h-4 w-4" />
             </Link>
+            <Link href="/admin" className="btn-outline btn-sm hidden lg:inline-flex">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {user?.role === "admin" ? "Admin panel" : "Admin"}
+            </Link>
+            <Link
+              href="/admin"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-navy-200 text-navy-800 lg:hidden"
+              aria-label="Admin access"
+              title="Admin access"
+            >
+              <ShieldCheck className="h-4 w-4" />
+            </Link>
 
             {user ? (
               <div className="hidden items-center gap-2 lg:flex">
-                {user.role === "admin" && (
-                  <Link href="/admin" className="btn-outline btn-sm">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Admin panel
-                  </Link>
-                )}
                 <Link
                   href="/account"
                   className="inline-flex items-center gap-2 rounded-full border border-navy-200 bg-white py-1.5 pl-2 pr-3.5 text-xs font-semibold text-navy-900 transition hover:border-navy-950"
@@ -181,6 +187,11 @@ export default function Header({ user }: { user: SessionUser | null }) {
                 </Link>
               ))}
               <div className="mt-4 space-y-2 border-t border-navy-100 pt-4">
+                {user?.role !== "admin" && (
+                  <Link href="/admin" onClick={() => setOpen(false)} className="btn-outline w-full">
+                    <ShieldCheck className="h-4 w-4" /> Admin access
+                  </Link>
+                )}
                 {user ? (
                   <>
                     {user.role === "admin" && (

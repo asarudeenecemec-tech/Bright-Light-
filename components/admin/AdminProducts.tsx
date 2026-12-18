@@ -161,8 +161,9 @@ function ProductModal({
       }
       const productId = Number(data?.product?.id ?? savedId);
       if (productId) setSavedId(productId);
+      const addedToExisting = data?.addedToExisting === true;
 
-      if (file && productId) {
+      if (file && productId && !addedToExisting) {
         const fd = new FormData();
         fd.append("file", file);
         const up = await fetch(`/api/admin/products/${productId}/image`, { method: "POST", body: fd });
@@ -179,7 +180,9 @@ function ProductModal({
         data?.message ||
           (product || savedId
             ? `Saved changes to ${payload.name}${file ? " and updated its photo" : ""}.`
-            : `Added ${payload.name} to stock.`),
+            : addedToExisting
+              ? `Added ${payload.stock} units to existing ${payload.name} stock.${file ? " Existing product details and photo were kept; edit the product to change its photo." : ""}`
+              : `Added ${payload.name} to stock.`),
       );
       onClose();
     } catch {
@@ -214,7 +217,7 @@ function ProductModal({
               <div>
                 <label className="label" htmlFor="p-sku">Product ID / SKU *</label>
                 <input id="p-sku" className="input font-mono text-[13px]" value={form.sku} onChange={(e) => set("sku", e.target.value)} placeholder="0550-005679" required maxLength={60} />
-                <p className="mt-1 text-[11px] text-slate-400">If this ID already exists, the new stock quantity is added to the existing stock.</p>
+                <p className="mt-1 text-[11px] text-slate-400">{product ? "Import matches rows by this ID." : "If this ID already exists, the quantity is added and its details/prices are kept."}</p>
               </div>
               <div>
                 <label className="label" htmlFor="p-brands">Brand(s)</label>
@@ -241,7 +244,7 @@ function ProductModal({
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <label className="label" htmlFor="p-stock">Stock quantity *</label>
-                <input id="p-stock" type="number" className="input" value={form.stock} onChange={(e) => set("stock", e.target.value)} min={-99999} max={999999} step={1} required />
+                <input id="p-stock" type="number" className="input" value={form.stock} onChange={(e) => set("stock", e.target.value)} min={0} max={999999} step={1} required />
               </div>
               <div>
                 <label className="label" htmlFor="p-cost">Cost price (AED)</label>
@@ -438,9 +441,9 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">
                   <p className="font-bold text-navy-950">How the import works</p>
                   <ul className="mt-2 list-disc space-y-1 pl-4">
-                    <li>Rows with an existing <span className="font-semibold">ID / SKU</span> add their Stock quantity to the stock already in the app. New IDs are added as new products.</li>
+                    <li>Rows with an existing <span className="font-semibold">ID / SKU</span> add the Excel quantity to current stock. New IDs are added.</li>
                     <li>Columns can be: ID, Name, Brands, Unit, Stock, Cost, Category, Selling Price.</li>
-                    <li>Product details are updated from the sheet. Existing cost and selling price stay if the cell is blank. Invoices are not changed.</li>
+                    <li>Existing stock is increased by the imported quantity. Provided details/prices are updated; blank optional fields keep their current values. Invoice records are not changed.</li>
                     <li>Accepted files: .xlsx, .xls, .csv (up to 12 MB).</li>
                   </ul>
                 </div>

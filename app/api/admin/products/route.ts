@@ -99,7 +99,8 @@ export async function POST(req: Request) {
     categoryInput && CATEGORY_MAP[categoryInput] ? categoryInput : categorize(name)
   ) as CategorySlug;
   const unit = (cleanText(body?.unit, 12) || "PCS").toUpperCase();
-  const stock = Math.trunc(toNumber(body?.stock, 0));
+  const stock = toNumber(body?.stock, 0);
+  if (!Number.isInteger(stock) || stock < 0) return fail("Stock quantity must be a whole number above or equal to zero.");
   const cost = Math.max(0, toNumber(body?.cost, 0));
   const sellingPrice = Math.max(0, toNumber(body?.sellingPrice, 0));
   const description = cleanText(body?.description, 2000) || describeProduct(name, brand, category);
@@ -109,32 +110,20 @@ export async function POST(req: Request) {
 
   const db = await getDb();
   try {
-    const dup = await db.get<ProductRow>("SELECT * FROM products WHERE sku = ? COLLATE NOCASE", sku);
+    const dup = await db.get<{ id: number }>("SELECT id FROM products WHERE sku = ? COLLATE NOCASE", sku);
     if (dup) {
       // Same ID / SKU: add the new quantity to the stock that is already in the app.
-      const oldStock = Number(dup.stock) || 0;
-      const newStock = oldStock + stock;
-      const desc = description && description !== describeProduct(name, brand, category) ? description : dup.description || description;
       await db.run(
-        `UPDATE products SET name = ?, description = ?, brand = ?, brands = ?, category = ?, unit = ?, stock = ?, cost = ?, selling_price = ?, image_url = ?, updated_at = datetime('now') WHERE id = ?`,
-        name,
-        desc,
-        brand,
-        brands,
-        category,
-        unit || dup.unit || "PCS",
-        newStock,
-        cost > 0 ? cost : Number(dup.cost) || 0,
-        sellingPrice > 0 ? sellingPrice : Number(dup.selling_price) || 0,
-        imageUrl || dup.image_url || "",
-        Number(dup.id),
+        "UPDATE products SET stock = stock + ?, updated_at = datetime('now') WHERE id = ?",
+        stock,
+        dup.id,
       );
-      const merged = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", Number(dup.id));
-      if (!merged) return fail("Could not add stock to the product.", 500);
+      const updated = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", dup.id);
+      if (!updated) return fail("Could not add stock to the existing product.", 500);
       return ok({
-        product: toAdminProduct(merged),
-        merged: true,
-        message: `ID ${merged.sku} already exists. Added ${stock} to stock. New stock: ${newStock}.`,
+        product: toAdminProduct(updated),
+        addedToExisting: true,
+        message: `ID ${updated.sku} already exists. Added ${stock} to stock. New stock: ${Number(updated.stock) || 0}.`,
       });
     }
     const res = await db.run(
@@ -155,7 +144,7 @@ export async function POST(req: Request) {
     );
     const created = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", Number(res.lastInsertRowid));
     if (!created) return fail("Could not add the product.", 500);
-    return ok({ product: toAdminProduct(created) }, { status: 201 });
+    return ok({ product: toAdminProduct(created), addedToExisting: false }, { status: 201 });
   } catch (err) {
     console.error("create product failed", err);
     return fail("Could not add the product.", 500);
