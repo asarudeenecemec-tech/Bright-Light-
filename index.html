@@ -569,7 +569,6 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
     var users = LS.get("users", null);
     if (!users) {
       users = [
-        { username: "Admin", password: "Admin@123", name: "Store Admin", email: "admin@brightlight.local", phone: "+971 xxxxxxx", role: "admin", createdAt: "2026-12-01" },
         { username: "demo", password: "Demo@123", name: "Demo Customer", email: "demo@example.com", phone: "+971 50 000 0000", role: "customer", createdAt: "2026-12-01" }
       ];
       LS.set("users", users);
@@ -600,17 +599,17 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
     }).join("");
     var right;
     if (u) {
-      right = (u.role === "admin" ? '<a href="#/admin" class="btn btn-outline btn-sm hide-mobile">' + ic("ShieldCheck") + 'Admin panel</a>' : '') +
+      right = '<a href="#/admin" class="btn btn-outline btn-sm hide-mobile">' + ic("ShieldCheck") + (u.role === "admin" ? 'Admin panel' : 'Admin') + '</a>' +
         '<a href="#/account" class="user-pill hide-mobile"><span class="avatar">' + esc(u.name.charAt(0).toUpperCase()) + '</span><span>' + esc(u.name.split(" ")[0]) + '</span></a>' +
         '<button class="icon-btn hide-mobile" data-action="logout" aria-label="Sign out" title="Sign out">' + ic("LogOut") + '</button>';
     } else {
-      right = '<a href="#/login" class="btn btn-ghost btn-sm hide-mobile">Sign in</a><a href="#/register" class="btn btn-primary btn-sm hide-mobile">Create account</a>';
+      right = '<a href="#/admin" class="btn btn-outline btn-sm hide-mobile">' + ic("ShieldCheck") + 'Admin</a><a href="#/login" class="btn btn-ghost btn-sm hide-mobile">Sign in</a><a href="#/register" class="btn btn-primary btn-sm hide-mobile">Create account</a>';
     }
     var mobileLinks = NAV.map(function (n) { return '<a href="' + n[0] + '" class="' + (active === n[2] ? "active" : "") + '" data-action="close-menu">' + n[1] + '</a>'; }).join("");
     var mobileAuth = u
-      ? (u.role === "admin" ? '<a href="#/admin" class="btn btn-dark" style="width:100%" data-action="close-menu">' + ic("LayoutDashboard") + 'Admin panel</a>' : '') +
+      ? (u.role === "admin" ? '<a href="#/admin" class="btn btn-dark" style="width:100%" data-action="close-menu">' + ic("LayoutDashboard") + 'Admin panel</a>' : '<a href="#/admin" class="btn btn-outline" style="width:100%" data-action="close-menu">' + ic("ShieldCheck") + 'Admin access</a>') +
         '<button class="btn btn-outline" style="width:100%;color:#e11d48" data-action="logout">' + ic("LogOut") + 'Sign out (' + esc(u.username) + ')</button>'
-      : '<a href="#/login" class="btn btn-dark" style="width:100%" data-action="close-menu">Sign in</a><a href="#/register" class="btn btn-primary" style="width:100%" data-action="close-menu">Create account</a>';
+      : '<a href="#/admin" class="btn btn-outline" style="width:100%" data-action="close-menu">' + ic("ShieldCheck") + 'Admin access</a><a href="#/login" class="btn btn-dark" style="width:100%" data-action="close-menu">Sign in</a><a href="#/register" class="btn btn-primary" style="width:100%" data-action="close-menu">Create account</a>';
     document.getElementById("site-header").innerHTML =
       '<div class="topbar"><div class="container">' +
         '<a href="' + SHOP.mapUrl + '" target="_blank" rel="noreferrer">' + ic("MapPin") + esc(SHOP.address) + '</a>' +
@@ -997,7 +996,7 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
       '<div class="field"><label>Password</label><input class="input" type="password" name="password" autocomplete="current-password" required /></div>' +
       '<div id="login-error"></div>' +
       '<button class="btn btn-primary" type="submit" style="width:100%">Sign in ' + ic("ArrowUpRight") + '</button></form>' +
-      '<div class="alert info mt-4">Demo login — customer: <b>demo</b> / <b>Demo@123</b>. Shop admin: <b>Admin</b> / <b>Admin@123</b>.</div>';
+      '<div class="alert info mt-4">Customer demo login: <b>demo</b> / <b>Demo@123</b>. Admin sign-in and stock editing require the server-backed app; this public GitHub Pages demo has no admin credentials.</div>';
     var foot = 'New to Bright Light? <a href="#/register' + (next ? "?next=" + encodeURIComponent(next) : "") + '">Create an account</a><div style="margin-top:.5rem"><a href="#/explore" style="font-size:.75rem;font-weight:600;color:var(--n500)">Just looking? Browse stock without signing in →</a></div>';
     return authShell("Sign in to your account.", "Use the username and password for your Bright Light Electronics account. Shop staff accounts also sign in here.", inner, foot);
   }
@@ -1053,15 +1052,13 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
 
   /* ---------- Admin view (standalone summary) ---------- */
   function adminView() {
-    var u = currentUser();
-    if (!u || u.role !== "admin") { location.hash = "#/login?next=admin"; return ""; }
     var units = 0, out = 0, low = 0; PRODUCTS.forEach(function (p) { units += Math.max(0, p.stock); if (p.status === "out") out++; if (p.status === "low") low++; });
     var enq = LS.get("enquiries", []);
     return '<div class="page-hero"><div class="bg-grid" style="position:absolute;inset:0;opacity:.5"></div><div class="blob"></div><div class="container">' +
       '<span class="eyebrow light">' + ic("LayoutDashboard") + 'Admin panel</span><h1 style="font-size:2rem">Shop overview.</h1>' +
-      '<p>This GitHub Pages version includes a standalone storefront and browser-based demo account. Stock editing, invoices, returns and Excel import require the server-backed app.</p></div></div>' +
+      '<p>This is a read-only overview for the GitHub Pages storefront. It cannot change products or shared shop stock.</p></div></div>' +
       '<section class="container" style="padding-top:2rem;padding-bottom:3rem">' +
-      '<div class="alert info">Admin actions (add or edit stock, upload photos, invoices, returns, Excel import/export) need the server-backed app. In this standalone version you can view the stock summary and enquiries saved in this browser.</div>' +
+      '<div class="alert info">GitHub Pages only hosts static files. To add, edit or delete stock, import Excel, create invoices, process returns, or manage customer enquiries, the admin must use the server-backed app. This page only displays catalogue totals; browser demo data is not shared with the shop.</div>' +
       '<div class="stat-grid mt-5">' +
         [["Stock lines", fmt(PRODUCTS.length)], ["Units on shelf", fmt(units)], ["Brands", fmt(BRAND_STATS.length)], ["Out of stock", fmt(out)], ["Low stock", fmt(low)], ["Categories", fmt(CATS.length)], ["Brands in stock", fmt(BRAND_STATS.length)], ["Local enquiries", fmt(enq.length)]].map(function (s) {
           return '<div class="stat"><small>' + s[0] + '</small><b>' + s[1] + '</b></div>';
@@ -1177,14 +1174,14 @@ window.__BL__ = {"cats":[{"slug":"mobile-phones","name":"Mobile Phones","blurb":
       var username = String(fd.get("username") || "").trim();
       var password = String(fd.get("password") || "");
       var users = seedUsers();
-      var found = users.filter(function (u) { return u.username.toLowerCase() === username.toLowerCase() && u.password === password; })[0];
+      var found = users.filter(function (u) { return u.role !== "admin" && u.username.toLowerCase() === username.toLowerCase() && u.password === password; })[0];
       var box = document.getElementById("login-error");
       if (!found) { box.innerHTML = '<div class="alert err" style="margin-bottom:.25rem">Wrong username or password. Try demo / Demo@123.</div>'; return; }
       LS.set("session", { username: found.username });
       toast("Welcome back, " + found.name.split(" ")[0] + ".");
       var next = currentRoute && currentRoute.params.get("next");
       if (next) {
-        var target = next.indexOf("product/") === 0 ? "#/" + next : next === "account" ? "#/account" : next === "admin" ? "#/admin" : next === "about" ? "#/about" : "#/account";
+        var target = next.indexOf("product/") === 0 ? "#/" + next : next === "account" ? "#/account" : next === "admin" ? "#/account" : next === "about" ? "#/about" : "#/account";
         go(target);
       } else {
         go(found.role === "admin" ? "#/admin" : "#/account");

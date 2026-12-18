@@ -1,5 +1,4 @@
-// Builds bright-light-electronics.html: a single self-contained file of the
-// Bright Light Electronics storefront with every stock item embedded.
+// Builds the self-contained storefront and GitHub Pages index with every stock item embedded.
 // Usage: node scripts/build-standalone-html.mjs
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -72,6 +71,8 @@ const hero = readFileSync(join(root, "public", "images", "hero-phones.jpg")).toS
 const data = JSON.stringify({ cats, products, heroImg: "data:image/jpeg;base64," + hero });
 const tpl = readFileSync(join(root, "scripts", "standalone-template.html"), "utf8");
 const html = tpl.replace("__DATA__", () => data);
-const out = join(root, "bright-light-electronics.html");
-writeFileSync(out, html);
-console.log("Wrote " + out + " (" + products.length + " products, " + (html.length / 1024).toFixed(0) + " KB)");
+for (const filename of ["bright-light-electronics.html", "index.html"]) {
+  const out = join(root, filename);
+  writeFileSync(out, html);
+  console.log("Wrote " + out + " (" + products.length + " products, " + (html.length / 1024).toFixed(0) + " KB)");
+}
