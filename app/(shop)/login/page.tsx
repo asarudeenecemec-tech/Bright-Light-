@@ -21,7 +21,14 @@ export default async function LoginPage({
   const next = safeNext(raw);
   const user = await getCurrentUser();
   if (user) {
-    const target = user.role === "admin" ? (next.startsWith("/admin") ? next : "/admin") : next || "/account";
+    const target =
+      user.role === "admin"
+        ? next.startsWith("/admin")
+          ? next
+          : "/admin"
+        : next.startsWith("/admin")
+          ? "/account"
+          : next || "/account";
     redirect(target);
   }
 
