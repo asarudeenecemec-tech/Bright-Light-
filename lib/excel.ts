@@ -67,10 +67,20 @@ export async function importStockWorkbook(input: Uint8Array, filename = ""): Pro
   if (colMap.name === undefined) throw new Error('Missing "Name" column.');
 
   const db = await getDb();
-  const existingRows = await db.all<{ id: number; sku: string; description: string; selling_price: number; category: string }>(
-    "SELECT id, sku, description, selling_price, category FROM products",
+  const existingRows = await db.all<{
+    id: number;
+    sku: string;
+    description: string;
+    brand: string;
+    brands: string;
+    unit: string;
+    cost: number;
+    selling_price: number;
+    category: string;
+  }>(
+    "SELECT id, sku, description, brand, brands, unit, cost, selling_price, category FROM products",
   );
-  const existingBySku = new Map(existingRows.map((r) => [String(r.sku), r]));
+  const existingBySku = new Map(existingRows.map((r) => [String(r.sku).toLowerCase(), r]));
 
   const result: ImportResult = {
     inserted: 0,
@@ -104,7 +114,7 @@ export async function importStockWorkbook(input: Uint8Array, filename = ""): Pro
       continue;
     }
     const stock = Math.trunc(parseNumber(stockRaw));
-    const cost = parseNumber(costRaw);
+    const cost = costRaw === "" ? undefined : parseNumber(costRaw);
     if (!sku) {
       result.skipped++;
       if (result.errors.length < 6) result.errors.push(`Row ${r + 1}: missing ID.`);
@@ -118,27 +128,35 @@ export async function importStockWorkbook(input: Uint8Array, filename = ""): Pro
     sku = sku.replace(/\.0$/, "");
     result.total++;
 
-    const brandsRaw = cell(row, "brands") || "Others";
+    const existing = existingBySku.get(sku.toLowerCase());
+    const brandsRaw = cell(row, "brands") || existing?.brands || "Others";
     const brands =
       brandsRaw
         .split(",")
         .map((b) => b.trim())
         .filter(Boolean)
-        .join(", ") || "Others";
-    const brand = brands.split(",")[0].trim();
-    const unit = (cell(row, "unit") || "PCS").toUpperCase();
+        .join(", ") || existing?.brands || "Others";
+    const brand = brands.split(",")[0].trim() || existing?.brand || "Others";
+    const unit = (cell(row, "unit") || existing?.unit || "PCS").toUpperCase();
     const categoryRaw = cell(row, "category").toLowerCase().replace(/[^a-z-]/g, "");
-    const category = CATEGORIES.some((c) => c.slug === categoryRaw) ? categoryRaw : categorize(name);
+    const category = CATEGORIES.some((c) => c.slug === categoryRaw)
+      ? categoryRaw
+      : existing?.category || categorize(name);
     const details = cell(row, "details");
-    const existing = existingBySku.get(sku);
+    if (stock < 0) {
+      result.skipped++;
+      if (result.errors.length < 6) result.errors.push(`Row ${r + 1}: stock cannot be negative when adding stock.`);
+      continue;
+    }
 
     if (existing) {
       const description = details || existing.description || describeProduct(name, brand, category);
       const selling = sellingRaw !== "" ? parseNumber(sellingRaw) : Number(existing.selling_price) || 0;
+      const updatedCost = cost === undefined ? Number(existing.cost) || 0 : cost;
       statements.push({
-        sql: `UPDATE products SET name = ?, description = ?, brand = ?, brands = ?, category = ?, unit = ?, stock = ?, cost = ?, selling_price = ?, updated_at = datetime('now')
-              WHERE sku = ?`,
-        params: [name, description, brand, brands, category, unit, stock, cost, selling, sku],
+        sql: `UPDATE products SET name = ?, description = ?, brand = ?, brands = ?, category = ?, unit = ?, stock = stock + ?, cost = ?, selling_price = ?, updated_at = datetime('now')
+              WHERE sku = ? COLLATE NOCASE`,
+        params: [name, description, brand, brands, category, unit, stock, updatedCost, selling, sku],
       });
       result.updated++;
     } else {
@@ -147,9 +165,19 @@ export async function importStockWorkbook(input: Uint8Array, filename = ""): Pro
       statements.push({
         sql: `INSERT INTO products (sku, name, description, brand, brands, category, unit, stock, cost, selling_price)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        params: [sku, name, description, brand, brands, category, unit, stock, cost, selling],
+        params: [sku, name, description, brand, brands, category, unit, stock, cost ?? 0, selling],
       });
-      existingBySku.set(sku, { id: 0, sku, description, selling_price: selling, category });
+      existingBySku.set(sku.toLowerCase(), {
+        id: 0,
+        sku,
+        description,
+        brand,
+        brands,
+        unit,
+        cost: cost ?? 0,
+        selling_price: selling,
+        category,
+      });
       result.inserted++;
     }
   }

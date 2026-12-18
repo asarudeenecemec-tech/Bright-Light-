@@ -99,7 +99,8 @@ export async function POST(req: Request) {
     categoryInput && CATEGORY_MAP[categoryInput] ? categoryInput : categorize(name)
   ) as CategorySlug;
   const unit = (cleanText(body?.unit, 12) || "PCS").toUpperCase();
-  const stock = Math.trunc(toNumber(body?.stock, 0));
+  const stock = toNumber(body?.stock, 0);
+  if (!Number.isInteger(stock) || stock < 0) return fail("Stock quantity must be a whole number above or equal to zero.");
   const cost = Math.max(0, toNumber(body?.cost, 0));
   const sellingPrice = Math.max(0, toNumber(body?.sellingPrice, 0));
   const description = cleanText(body?.description, 2000) || describeProduct(name, brand, category);
@@ -110,7 +111,16 @@ export async function POST(req: Request) {
   const db = await getDb();
   try {
     const dup = await db.get<{ id: number }>("SELECT id FROM products WHERE sku = ? COLLATE NOCASE", sku);
-    if (dup) return fail(`A product with ID ${sku} already exists.`, 409);
+    if (dup) {
+      await db.run(
+        "UPDATE products SET stock = stock + ?, updated_at = datetime('now') WHERE id = ?",
+        stock,
+        dup.id,
+      );
+      const updated = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", dup.id);
+      if (!updated) return fail("Could not add stock to the existing product.", 500);
+      return ok({ product: toAdminProduct(updated), addedToExisting: true });
+    }
     const res = await db.run(
       `INSERT INTO products (sku, name, description, brand, brands, category, unit, stock, cost, selling_price, image_url, is_active)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -129,7 +139,7 @@ export async function POST(req: Request) {
     );
     const created = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", Number(res.lastInsertRowid));
     if (!created) return fail("Could not add the product.", 500);
-    return ok({ product: toAdminProduct(created) }, { status: 201 });
+    return ok({ product: toAdminProduct(created), addedToExisting: false }, { status: 201 });
   } catch (err) {
     console.error("create product failed", err);
     return fail("Could not add the product.", 500);
