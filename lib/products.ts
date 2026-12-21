@@ -3,6 +3,7 @@ import { countNewEnquiries, listEnquiries, type EnquiryRow } from "./enquiries";
 import { brandSlug, parseBrands, stockStatus, type StockStatusKey } from "./catalog";
 import { CATEGORY_MAP, type CategorySlug } from "./site";
 import { phoneImagesFor } from "./phone-images";
+import { productImagesFor } from "./product-images";
 
 export type ProductRow = {
   id: number;
@@ -74,7 +75,9 @@ export function storedImagesFor(row: Pick<ProductRow, "image_url" | "images">): 
 function productImages(row: ProductRow): string[] {
   const stored = storedImagesFor(row);
   if (stored.length) return stored;
-  return phoneImagesFor(row.name);
+  const phonePhotos = phoneImagesFor(row.name);
+  if (phonePhotos.length) return phonePhotos;
+  return productImagesFor(row.name);
 }
 
 export function toPublicProduct(row: ProductRow): PublicProduct {

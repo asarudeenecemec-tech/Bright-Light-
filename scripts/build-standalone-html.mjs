@@ -53,21 +53,26 @@ function categorize(name) {
   return "accessories";
 }
 
-// Phone photos share the same rules as lib/phone-images.ts so the offline page matches the live site.
-const phoneRules = [...readFileSync(join(root, "lib", "phone-images.ts"), "utf8").matchAll(/\[\/\^(.*?)\/,\s*(\[[^\]]*\]|"[^"]+")\]/g)].map((m) => {
-  const raw = m[2];
-  const srcs = JSON.parse(raw.startsWith("[") ? raw : "[" + raw + "]");
-  return [new RegExp("^" + m[1]), srcs];
-});
-function phonePhotos(name) {
+// Product photos share the same rules as lib/phone-images.ts and lib/product-images.ts so the offline page matches the live site.
+function readPhotoRules(filename) {
+  return [...readFileSync(join(root, "lib", filename), "utf8").matchAll(/^\s*\[\/(.+)\/,\s*(\[[^\]]*\]|"[^"]+")\],?\s*$/gm)].map((m) => {
+    const raw = m[2];
+    const srcs = JSON.parse(raw.startsWith("[") ? raw : "[" + raw + "]");
+    return [new RegExp(m[1]), srcs];
+  });
+}
+const phoneRules = readPhotoRules("phone-images.ts");
+const productRules = readPhotoRules("product-images.ts");
+const photoRules = [...phoneRules, ...productRules];
+function productPhotos(name) {
   const key = name.toUpperCase().replace(/\s+/g, " ").trim();
-  for (const [pattern, srcs] of phoneRules) {
+  for (const [pattern, srcs] of photoRules) {
     if (pattern.test(key)) return srcs;
   }
   return [];
 }
-function phonePhoto(name) {
-  return phonePhotos(name)[0] || "";
+function productPhoto(name) {
+  return productPhotos(name)[0] || "";
 }
 
 const files = readdirSync(join(root, "data")).filter((f) => /^stock-\d+\.tsv$/.test(f)).sort();
@@ -79,7 +84,7 @@ for (const f of files) {
     const [sku, name, brands, stock, cost] = line.split("|");
     if (!sku || !name) continue;
     const b = (brands || "Others").trim() || "Others";
-    products.push([sku.trim(), name.trim(), b, Number(stock) || 0, catIndex[categorize(name)], phonePhoto(name)]);
+    products.push([sku.trim(), name.trim(), b, Number(stock) || 0, catIndex[categorize(name)], productPhoto(name)]);
   }
 }
 if (products.length !== 2028) console.warn("Warning: expected 2028 products, got " + products.length);
@@ -87,7 +92,7 @@ if (products.length !== 2028) console.warn("Warning: expected 2028 products, got
 const hero = readFileSync(join(root, "public", "images", "hero-phones.webp")).toString("base64");
 const phoneGroups = {};
 const photoPaths = new Set();
-for (const [, srcs] of phoneRules) {
+for (const [, srcs] of photoRules) {
   if (srcs.length > 1) phoneGroups[srcs[0]] = srcs;
   for (const src of srcs) photoPaths.add(src);
 }
