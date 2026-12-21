@@ -560,6 +560,8 @@ window.__BL__ = __DATA__;
   function photoList(p) {
     var out = [];
     if (p.image) out.push(p.image);
+    var auto = (BL.phoneGroups && p.image && BL.phoneGroups[p.image]) || [];
+    auto.forEach(function (s) { if (s && out.indexOf(s) === -1) out.push(s); });
     (p.images || []).forEach(function (s) { if (s && out.indexOf(s) === -1) out.push(s); });
     return out;
   }
@@ -1399,7 +1401,7 @@ window.__BL__ = __DATA__;
   });
   window.addEventListener("hashchange", function () { menuOpen = false; render(true); });
   document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && menuOpen) { menuOpen = false; renderHeader(currentRoute); } });
-  // Every product with more than one photo changes its photo every 3 seconds.
+  // Every product with more than one photo changes its photo every 5 seconds.
   setInterval(function () {
     var boxes = document.querySelectorAll(".pslides");
     for (var b = 0; b < boxes.length; b++) {
@@ -1413,7 +1415,7 @@ window.__BL__ = __DATA__;
       var dotsBox = box.parentNode.querySelector(".pdots");
       if (dotsBox) for (var d = 0; d < dotsBox.children.length; d++) dotsBox.children[d].className = "pdot" + (d === next ? " on" : "");
     }
-  }, 3000);
+  }, 5000);
   seedUsers();
   render(true);
 })();

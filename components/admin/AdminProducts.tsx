@@ -303,7 +303,7 @@ function ProductModal({
                     <img src={product.imageUrl} alt="Automatic product photo" className="h-full w-full object-contain" />
                   </div>
                   <p className="text-[11px] leading-relaxed text-slate-500">
-                    Automatic model photo. Add your own photos to replace it. With more than one photo, the shop changes them automatically every 3 seconds.
+                    Automatic model photos (front, back and colour views). Add your own photos to replace them. Photos change automatically every 5 seconds.
                   </p>
                 </div>
               )}
@@ -361,7 +361,7 @@ function ProductModal({
                 )}
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-                Add one or more photos. The shop changes them automatically every 3 seconds. JPG, PNG, WEBP, GIF or AVIF, up to 5 MB each, up to {MAX_PHOTOS} photos. The first photo is the main one.
+                Add one or more photos. The shop changes them automatically every 5 seconds. JPG, PNG, WEBP, GIF or AVIF, up to 5 MB each, up to {MAX_PHOTOS} photos. The first photo is the main one.
               </p>
               <div className="mt-2 flex gap-2">
                 <input

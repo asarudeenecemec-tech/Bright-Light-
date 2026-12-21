@@ -73,7 +73,7 @@ export default function ProductArt({
     if (gallery.length < 2) return;
     const timer = setInterval(() => {
       setIndex((i) => (i + 1) % gallery.length);
-    }, 3000);
+    }, 5000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [galleryKey]);

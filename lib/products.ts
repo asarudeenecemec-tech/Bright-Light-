@@ -2,7 +2,7 @@ import { getDb } from "./db";
 import { countNewEnquiries, listEnquiries, type EnquiryRow } from "./enquiries";
 import { brandSlug, parseBrands, stockStatus, type StockStatusKey } from "./catalog";
 import { CATEGORY_MAP, type CategorySlug } from "./site";
-import { phoneImageFor } from "./phone-images";
+import { phoneImagesFor } from "./phone-images";
 
 export type ProductRow = {
   id: number;
@@ -72,13 +72,9 @@ export function storedImagesFor(row: Pick<ProductRow, "image_url" | "images">): 
 }
 
 function productImages(row: ProductRow): string[] {
-  const primary = row.image_url || phoneImageFor(row.name);
-  const out: string[] = [];
-  if (primary) out.push(primary);
-  for (const url of parseImageList(row.images)) {
-    if (url && !out.includes(url)) out.push(url);
-  }
-  return out;
+  const stored = storedImagesFor(row);
+  if (stored.length) return stored;
+  return phoneImagesFor(row.name);
 }
 
 export function toPublicProduct(row: ProductRow): PublicProduct {

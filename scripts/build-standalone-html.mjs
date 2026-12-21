@@ -54,13 +54,20 @@ function categorize(name) {
 }
 
 // Phone photos share the same rules as lib/phone-images.ts so the offline page matches the live site.
-const phoneRules = [...readFileSync(join(root, "lib", "phone-images.ts"), "utf8").matchAll(/\[\/\^(.*?)\/,\s*"([^"]+)"\]/g)].map((m) => [new RegExp("^" + m[1]), m[2]]);
-function phonePhoto(name) {
+const phoneRules = [...readFileSync(join(root, "lib", "phone-images.ts"), "utf8").matchAll(/\[\/\^(.*?)\/,\s*(\[[^\]]*\]|"[^"]+")\]/g)].map((m) => {
+  const raw = m[2];
+  const srcs = JSON.parse(raw.startsWith("[") ? raw : "[" + raw + "]");
+  return [new RegExp("^" + m[1]), srcs];
+});
+function phonePhotos(name) {
   const key = name.toUpperCase().replace(/\s+/g, " ").trim();
-  for (const [pattern, src] of phoneRules) {
-    if (pattern.test(key)) return src;
+  for (const [pattern, srcs] of phoneRules) {
+    if (pattern.test(key)) return srcs;
   }
-  return "";
+  return [];
+}
+function phonePhoto(name) {
+  return phonePhotos(name)[0] || "";
 }
 
 const files = readdirSync(join(root, "data")).filter((f) => /^stock-\d+\.tsv$/.test(f)).sort();
@@ -78,16 +85,23 @@ for (const f of files) {
 if (products.length !== 2028) console.warn("Warning: expected 2028 products, got " + products.length);
 
 const hero = readFileSync(join(root, "public", "images", "hero-phones.webp")).toString("base64");
-const phoneImgs = {};
+const phoneGroups = {};
+const photoPaths = new Set();
+for (const [, srcs] of phoneRules) {
+  if (srcs.length > 1) phoneGroups[srcs[0]] = srcs;
+  for (const src of srcs) photoPaths.add(src);
+}
 for (const p of products) {
-  const src = p[5];
-  if (!src || phoneImgs[src]) continue;
+  if (p[5]) photoPaths.add(p[5]);
+}
+const phoneImgs = {};
+for (const src of photoPaths) {
   const ext = src.split(".").pop().toLowerCase();
   const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
   const bytes = readFileSync(join(root, "public", src.replace(/^\//, "")));
   phoneImgs[src] = "data:" + mime + ";base64," + bytes.toString("base64");
 }
-const data = JSON.stringify({ cats, products, heroImg: "data:image/webp;base64," + hero, phoneImgs });
+const data = JSON.stringify({ cats, products, heroImg: "data:image/webp;base64," + hero, phoneImgs, phoneGroups });
 const xlsx = readFileSync(join(root, "node_modules", "xlsx", "dist", "xlsx.full.min.js"), "utf8");
 const adminJs = readFileSync(join(root, "scripts", "standalone-admin.js"), "utf8");
 const tpl = readFileSync(join(root, "scripts", "standalone-template.html"), "utf8");
