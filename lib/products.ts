@@ -2,6 +2,7 @@ import { getDb } from "./db";
 import { countNewEnquiries, listEnquiries, type EnquiryRow } from "./enquiries";
 import { brandSlug, parseBrands, stockStatus, type StockStatusKey } from "./catalog";
 import { CATEGORY_MAP, type CategorySlug } from "./site";
+import { phoneImageFor } from "./phone-images";
 
 export type ProductRow = {
   id: number;
@@ -16,6 +17,7 @@ export type ProductRow = {
   cost: number;
   selling_price: number;
   image_url: string;
+  images: string;
   is_active: number;
   created_at: string;
   updated_at: string;
@@ -35,9 +37,11 @@ export type PublicProduct = {
   status: StockStatusKey;
   statusLabel: string;
   imageUrl: string;
+  images: string[];
 };
 
 export type AdminProduct = PublicProduct & {
+  storedImages: string[];
   cost: number;
   value: number;
   sellingPrice: number;
@@ -46,10 +50,42 @@ export type AdminProduct = PublicProduct & {
   updatedAt: string;
 };
 
+function parseImageList(raw: string | null | undefined): string[] {
+  try {
+    const list = JSON.parse(raw || "[]");
+    return Array.isArray(list)
+      ? list.filter((u): u is string => typeof u === "string" && /^(https?:\/\/|\/)/.test(u))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Photos saved in the database for a product (primary first, without the automatic model photo). */
+export function storedImagesFor(row: Pick<ProductRow, "image_url" | "images">): string[] {
+  const out: string[] = [];
+  if (row.image_url) out.push(row.image_url);
+  for (const url of parseImageList(row.images)) {
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
+function productImages(row: ProductRow): string[] {
+  const primary = row.image_url || phoneImageFor(row.name);
+  const out: string[] = [];
+  if (primary) out.push(primary);
+  for (const url of parseImageList(row.images)) {
+    if (url && !out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
 export function toPublicProduct(row: ProductRow): PublicProduct {
   const stock = Number(row.stock) || 0;
   const st = stockStatus(stock);
   const category = (CATEGORY_MAP[row.category]?.slug ?? "accessories") as CategorySlug;
+  const images = productImages(row);
   return {
     id: Number(row.id),
     sku: row.sku,
@@ -63,7 +99,8 @@ export function toPublicProduct(row: ProductRow): PublicProduct {
     stock,
     status: st.key,
     statusLabel: st.label,
-    imageUrl: row.image_url || "",
+    imageUrl: images[0] || "",
+    images,
   };
 }
 
@@ -71,6 +108,7 @@ export function toAdminProduct(row: ProductRow): AdminProduct {
   const stock = Number(row.stock) || 0;
   return {
     ...toPublicProduct(row),
+    storedImages: storedImagesFor(row),
     cost: Number(row.cost) || 0,
     value: stock * (Number(row.cost) || 0),
     sellingPrice: Number(row.selling_price) || 0,

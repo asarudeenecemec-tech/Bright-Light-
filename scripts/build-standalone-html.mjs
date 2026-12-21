@@ -53,6 +53,16 @@ function categorize(name) {
   return "accessories";
 }
 
+// Phone photos share the same rules as lib/phone-images.ts so the offline page matches the live site.
+const phoneRules = [...readFileSync(join(root, "lib", "phone-images.ts"), "utf8").matchAll(/\[\/\^(.*?)\/,\s*"([^"]+)"\]/g)].map((m) => [new RegExp("^" + m[1]), m[2]]);
+function phonePhoto(name) {
+  const key = name.toUpperCase().replace(/\s+/g, " ").trim();
+  for (const [pattern, src] of phoneRules) {
+    if (pattern.test(key)) return src;
+  }
+  return "";
+}
+
 const files = readdirSync(join(root, "data")).filter((f) => /^stock-\d+\.tsv$/.test(f)).sort();
 const products = [];
 for (const f of files) {
@@ -62,13 +72,22 @@ for (const f of files) {
     const [sku, name, brands, stock, cost] = line.split("|");
     if (!sku || !name) continue;
     const b = (brands || "Others").trim() || "Others";
-    products.push([sku.trim(), name.trim(), b, Number(stock) || 0, catIndex[categorize(name)]]);
+    products.push([sku.trim(), name.trim(), b, Number(stock) || 0, catIndex[categorize(name)], phonePhoto(name)]);
   }
 }
 if (products.length !== 2028) console.warn("Warning: expected 2028 products, got " + products.length);
 
-const hero = readFileSync(join(root, "public", "images", "hero-phones.jpg")).toString("base64");
-const data = JSON.stringify({ cats, products, heroImg: "data:image/jpeg;base64," + hero });
+const hero = readFileSync(join(root, "public", "images", "hero-phones.webp")).toString("base64");
+const phoneImgs = {};
+for (const p of products) {
+  const src = p[5];
+  if (!src || phoneImgs[src]) continue;
+  const ext = src.split(".").pop().toLowerCase();
+  const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+  const bytes = readFileSync(join(root, "public", src.replace(/^\//, "")));
+  phoneImgs[src] = "data:" + mime + ";base64," + bytes.toString("base64");
+}
+const data = JSON.stringify({ cats, products, heroImg: "data:image/webp;base64," + hero, phoneImgs });
 const xlsx = readFileSync(join(root, "node_modules", "xlsx", "dist", "xlsx.full.min.js"), "utf8");
 const adminJs = readFileSync(join(root, "scripts", "standalone-admin.js"), "utf8");
 const tpl = readFileSync(join(root, "scripts", "standalone-template.html"), "utf8");

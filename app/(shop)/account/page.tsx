@@ -3,17 +3,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   ArrowUpRight,
-  CalendarDays,
   LayoutDashboard,
-  Mail,
   MessageSquareText,
   PackageSearch,
-  Phone,
-  ShieldCheck,
   Sparkles,
-  UserRound,
 } from "lucide-react";
 import LogoutButton from "@/components/shop/LogoutButton";
+import ProfileEditor from "@/components/shop/ProfileEditor";
 import { getCurrentUser } from "@/lib/auth";
 import { listEnquiriesForUser } from "@/lib/enquiries";
 import { formatDate, formatDateTime, timeAgo } from "@/lib/catalog";
@@ -75,50 +71,17 @@ export default async function AccountPage() {
         <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
           {/* Profile */}
           <aside className="space-y-4">
-            <div className="rounded-2xl border border-navy-100 bg-white p-6 shadow-card">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-xl font-semibold text-navy-950">Profile</h2>
-                <span className={`chip border ${user.role === "admin" ? "border-ember-200 bg-ember-50 text-ember-700" : "border-navy-200 bg-navy-50 text-navy-700"}`}>
-                  {user.role === "admin" ? <ShieldCheck className="h-3 w-3" /> : <UserRound className="h-3 w-3" />}
-                  {user.role === "admin" ? "Shop admin" : "Customer"}
-                </span>
-              </div>
-              <dl className="mt-5 space-y-4">
-                <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-navy-50 text-navy-500"><UserRound className="h-4 w-4" /></span>
-                  <div className="min-w-0">
-                    <dt className="text-[10px] font-bold uppercase tracking-[0.15em] text-navy-400">Full name</dt>
-                    <dd className="mt-0.5 break-words text-sm font-semibold text-navy-950">{user.name}</dd>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-navy-50 text-navy-500"><Mail className="h-4 w-4" /></span>
-                  <div className="min-w-0">
-                    <dt className="text-[10px] font-bold uppercase tracking-[0.15em] text-navy-400">Email</dt>
-                    <dd className="mt-0.5 break-all text-sm font-semibold text-navy-950">{user.email || "Not set"}</dd>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-navy-50 text-navy-500"><Phone className="h-4 w-4" /></span>
-                  <div className="min-w-0">
-                    <dt className="text-[10px] font-bold uppercase tracking-[0.15em] text-navy-400">WhatsApp</dt>
-                    <dd className="mt-0.5 break-words text-sm font-semibold text-navy-950">{user.phone || "Not set"}</dd>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-navy-50 text-navy-500"><CalendarDays className="h-4 w-4" /></span>
-                  <div className="min-w-0">
-                    <dt className="text-[10px] font-bold uppercase tracking-[0.15em] text-navy-400">Member since</dt>
-                    <dd className="mt-0.5 text-sm font-semibold text-navy-950">{formatDate(user.createdAt)}</dd>
-                  </div>
-                </div>
-              </dl>
-              <div className="mt-6 border-t border-navy-100 pt-4">
-                <p className="text-xs leading-relaxed text-navy-500">
-                  Need to change your name, email or WhatsApp number? Tell us at the counter or include it with your next enquiry.
-                </p>
-              </div>
-            </div>
+            <ProfileEditor
+              user={{
+                id: user.id,
+                username: user.username,
+                name: user.name,
+                email: user.email,
+                phone: user.phone,
+                role: user.role,
+                createdAt: user.createdAt,
+              }}
+            />
 
             <div className="rounded-2xl border border-navy-100 bg-white p-5 shadow-card">
               <LogoutButton className="btn-outline w-full text-rose-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700" />

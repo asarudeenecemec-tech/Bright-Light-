@@ -2,8 +2,8 @@ import { getAdminUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { cleanText, fail, ok, readJson, toNumber } from "@/lib/http";
 import { categorize, describeProduct, parseBrands } from "@/lib/catalog";
-import { getAdminProduct, getProductRow, toAdminProduct } from "@/lib/products";
-import { getFileBucket, imageKeyFromUrl } from "@/lib/storage";
+import { getAdminProduct, getProductRow, storedImagesFor, toAdminProduct } from "@/lib/products";
+import { getFileBucket, imageKeyFromUrl, MAX_PRODUCT_IMAGES } from "@/lib/storage";
 import { CATEGORY_MAP, type CategorySlug } from "@/lib/site";
 import type { ProductRow } from "@/lib/products";
 
@@ -57,8 +57,30 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const description = has("description")
     ? cleanText(body.description, 2000) || describeProduct(name, brand, category as CategorySlug)
     : existing.description;
-  const imageUrl = has("imageUrl") ? cleanText(body.imageUrl, 500) : existing.image_url;
-  if (imageUrl && !/^(https?:\/\/|\/)/.test(imageUrl)) return fail("Image URL must start with http(s):// or /.");
+  const existingImages = storedImagesFor(existing);
+  let nextImages: string[];
+  if (Array.isArray(body.imageUrls)) {
+    if (body.imageUrls.length > MAX_PRODUCT_IMAGES) {
+      return fail(`You can keep up to ${MAX_PRODUCT_IMAGES} photos for one product.`);
+    }
+    const cleaned: string[] = [];
+    for (const raw of body.imageUrls) {
+      if (typeof raw !== "string") continue;
+      const url = cleanText(raw, 500);
+      if (!url) continue;
+      if (!/^(https?:\/\/|\/)/.test(url)) return fail("Image links must start with http(s):// or /.");
+      if (!cleaned.includes(url)) cleaned.push(url);
+    }
+    nextImages = cleaned;
+  } else if (has("imageUrl")) {
+    const url = cleanText(body.imageUrl, 500);
+    if (url && !/^(https?:\/\/|\/)/.test(url)) return fail("Image URL must start with http(s):// or /.");
+    nextImages = url ? [url, ...existingImages.filter((u) => u !== url)] : [];
+  } else {
+    nextImages = existingImages;
+  }
+  const imageUrl = nextImages[0] || "";
+  const imagesJson = JSON.stringify(nextImages.slice(1));
   const isActive = has("isActive") ? (body.isActive ? 1 : 0) : existing.is_active;
 
   const db = await getDb();
@@ -72,7 +94,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       if (dup) return fail(`A product with ID ${sku} already exists.`, 409);
     }
     await db.run(
-      `UPDATE products SET sku = ?, name = ?, description = ?, brand = ?, brands = ?, category = ?, unit = ?, stock = ?, cost = ?, selling_price = ?, image_url = ?, is_active = ?, updated_at = datetime('now') WHERE id = ?`,
+      `UPDATE products SET sku = ?, name = ?, description = ?, brand = ?, brands = ?, category = ?, unit = ?, stock = ?, cost = ?, selling_price = ?, image_url = ?, images = ?, is_active = ?, updated_at = datetime('now') WHERE id = ?`,
       sku,
       name,
       description,
@@ -84,15 +106,17 @@ export async function PATCH(req: Request, ctx: Ctx) {
       cost,
       sellingPrice,
       imageUrl,
+      imagesJson,
       isActive,
       existing.id,
     );
     const updated = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", existing.id);
     if (!updated) return fail("Product not found.", 404);
-    // Remove the old uploaded photo file when it was replaced or cleared.
-    if (existing.image_url && existing.image_url !== imageUrl) {
-      const oldKey = imageKeyFromUrl(existing.image_url);
-      const bucket = getFileBucket();
+    // Remove uploaded photo files that were replaced or cleared.
+    const bucket = getFileBucket();
+    for (const oldUrl of existingImages) {
+      if (nextImages.includes(oldUrl)) continue;
+      const oldKey = imageKeyFromUrl(oldUrl);
       if (oldKey && bucket) {
         try {
           await bucket.delete(oldKey);

@@ -93,6 +93,7 @@ const SCHEMA: string[] = [
     cost REAL NOT NULL DEFAULT 0,
     selling_price REAL NOT NULL DEFAULT 0,
     image_url TEXT NOT NULL DEFAULT '',
+    images TEXT NOT NULL DEFAULT '[]',
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -295,6 +296,11 @@ async function migrateSchema(db: Db): Promise<void> {
   ];
   for (const [name, decl] of additions) {
     if (!have.has(name)) await db.run(`ALTER TABLE invoices ADD COLUMN ${name} ${decl}`);
+  }
+  // Extra product photos (JSON array). Older databases had one photo column only.
+  const productCols = await db.all<{ name: string }>("SELECT name FROM pragma_table_info('products')");
+  if (!productCols.some((c) => c.name === "images")) {
+    await db.run("ALTER TABLE products ADD COLUMN images TEXT NOT NULL DEFAULT '[]'");
   }
 }
 

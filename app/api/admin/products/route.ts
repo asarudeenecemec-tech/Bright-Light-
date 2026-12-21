@@ -4,6 +4,7 @@ import { cleanText, fail, ok, readJson, toNumber } from "@/lib/http";
 import { categorize, describeProduct, parseBrands } from "@/lib/catalog";
 import { listAllProducts, toAdminProduct, type AdminProduct, type ProductRow } from "@/lib/products";
 import { CATEGORY_MAP, type CategorySlug } from "@/lib/site";
+import { MAX_PRODUCT_IMAGES } from "@/lib/storage";
 
 export async function GET(req: Request) {
   const user = await getAdminUser();
@@ -104,8 +105,25 @@ export async function POST(req: Request) {
   const cost = Math.max(0, toNumber(body?.cost, 0));
   const sellingPrice = Math.max(0, toNumber(body?.sellingPrice, 0));
   const description = cleanText(body?.description, 2000) || describeProduct(name, brand, category);
-  const imageUrl = cleanText(body?.imageUrl, 500);
-  if (imageUrl && !/^(https?:\/\/|\/)/.test(imageUrl)) return fail("Image URL must start with http(s):// or /.");
+  let imageList: string[] = [];
+  if (Array.isArray(body?.imageUrls)) {
+    if (body.imageUrls.length > MAX_PRODUCT_IMAGES) {
+      return fail(`You can keep up to ${MAX_PRODUCT_IMAGES} photos for one product.`);
+    }
+    for (const raw of body.imageUrls) {
+      if (typeof raw !== "string") continue;
+      const url = cleanText(raw, 500);
+      if (!url) continue;
+      if (!/^(https?:\/\/|\/)/.test(url)) return fail("Image links must start with http(s):// or /.");
+      if (!imageList.includes(url)) imageList.push(url);
+    }
+  } else {
+    const single = cleanText(body?.imageUrl, 500);
+    if (single && !/^(https?:\/\/|\/)/.test(single)) return fail("Image URL must start with http(s):// or /.");
+    if (single) imageList = [single];
+  }
+  const imageUrl = imageList[0] || "";
+  const imagesJson = JSON.stringify(imageList.slice(1));
   const isActive = body?.isActive === undefined ? 1 : body.isActive ? 1 : 0;
 
   const db = await getDb();
@@ -127,8 +145,8 @@ export async function POST(req: Request) {
       });
     }
     const res = await db.run(
-      `INSERT INTO products (sku, name, description, brand, brands, category, unit, stock, cost, selling_price, image_url, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO products (sku, name, description, brand, brands, category, unit, stock, cost, selling_price, image_url, images, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       sku,
       name,
       description,
@@ -140,6 +158,7 @@ export async function POST(req: Request) {
       cost,
       sellingPrice,
       imageUrl,
+      imagesJson,
       isActive,
     );
     const created = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", Number(res.lastInsertRowid));

@@ -203,7 +203,7 @@ export const HERO_SLIDES = [
     text: "Samsung, Apple, Honor, vivo and more — see what is in stock today before you visit.",
     cta: "Explore mobile phones",
     href: "/explore?category=mobile-phones",
-    image: "/images/hero-phones.jpg",
+    image: "/images/hero-phones.webp",
     tone: "dark" as const,
   },
   {

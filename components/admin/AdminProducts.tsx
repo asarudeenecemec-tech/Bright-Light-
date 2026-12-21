@@ -38,6 +38,8 @@ type ListResponse = {
 };
 type ImportResult = { inserted: number; updated: number; skipped: number; total: number; errors: string[]; sheet: string };
 type Modal = { mode: "add" } | { mode: "edit"; product: AdminProduct } | { mode: "import" } | null;
+type PickedPhoto = { file: File; preview: string };
+const MAX_PHOTOS = 12;
 
 const SORTS = [
   { value: "name-asc", label: "Name A to Z" },
@@ -86,48 +88,78 @@ function ProductModal({
     stock: product ? String(product.stock) : "0",
     cost: product && product.cost ? String(product.cost) : "",
     sellingPrice: product && product.sellingPrice ? String(product.sellingPrice) : "",
-    imageUrl: product?.imageUrl || "",
     description: product?.description || "",
     isActive: product ? product.isActive : true,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState("");
+  const [photos, setPhotos] = useState<string[]>(product?.storedImages || []);
+  const [newPhotos, setNewPhotos] = useState<PickedPhoto[]>([]);
+  const [linkInput, setLinkInput] = useState("");
   const [savedId, setSavedId] = useState<number | null>(product?.id ?? null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const newPhotosRef = useRef<PickedPhoto[]>([]);
+  newPhotosRef.current = newPhotos;
   const set = (key: keyof typeof form, value: string | boolean) => setForm((f) => ({ ...f, [key]: value }));
+  const photoCount = photos.length + newPhotos.length;
 
   useEffect(() => {
     return () => {
-      if (preview) URL.revokeObjectURL(preview);
+      newPhotosRef.current.forEach((p) => URL.revokeObjectURL(p.preview));
     };
-  }, [preview]);
+  }, []);
 
-  function choosePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+  function choosePhotos(e: React.ChangeEvent<HTMLInputElement>) {
     setError("");
-    const picked = e.target.files?.[0] || null;
-    if (!picked) return;
+    const picked = Array.from(e.target.files || []);
+    if (!picked.length) return;
     const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/avif"];
-    if (!allowed.includes((picked.type || "").toLowerCase())) {
-      setError("Choose a JPG, PNG, WEBP, GIF or AVIF photo.");
-      e.target.value = "";
-      return;
+    const accepted: PickedPhoto[] = [];
+    for (const pickedFile of picked) {
+      if (!allowed.includes((pickedFile.type || "").toLowerCase())) {
+        setError(`"${pickedFile.name}" is not a supported photo. Use JPG, PNG, WEBP, GIF or AVIF.`);
+        continue;
+      }
+      if (pickedFile.size > 5 * 1024 * 1024) {
+        setError(`"${pickedFile.name}" is too large. Use photos under 5 MB each.`);
+        continue;
+      }
+      if (photoCount + accepted.length >= MAX_PHOTOS) {
+        setError(`You can keep up to ${MAX_PHOTOS} photos for one product.`);
+        break;
+      }
+      accepted.push({ file: pickedFile, preview: URL.createObjectURL(pickedFile) });
     }
-    if (picked.size > 5 * 1024 * 1024) {
-      setError("The photo is too large. Use a photo under 5 MB.");
-      e.target.value = "";
-      return;
-    }
-    setFile(picked);
-    setPreview(URL.createObjectURL(picked));
+    if (accepted.length) setNewPhotos((list) => [...list, ...accepted]);
+    e.target.value = "";
   }
 
-  function removePhoto() {
-    setFile(null);
-    setPreview("");
-    set("imageUrl", "");
-    if (fileInput.current) fileInput.current.value = "";
+  function removeNewPhoto(index: number) {
+    setNewPhotos((list) => {
+      const item = list[index];
+      if (item) URL.revokeObjectURL(item.preview);
+      return list.filter((_, i) => i !== index);
+    });
+  }
+
+  function removePhoto(url: string) {
+    setPhotos((list) => list.filter((u) => u !== url));
+  }
+
+  function addPhotoLink() {
+    setError("");
+    const url = linkInput.trim();
+    if (!url) return;
+    if (!/^(https?:\/\/|\/)/.test(url)) {
+      setError("Image link must start with http(s):// or /.");
+      return;
+    }
+    if (photoCount >= MAX_PHOTOS) {
+      setError(`You can keep up to ${MAX_PHOTOS} photos for one product.`);
+      return;
+    }
+    if (!photos.includes(url)) setPhotos((list) => [...list, url]);
+    setLinkInput("");
   }
 
   async function save(e: React.FormEvent) {
@@ -144,7 +176,7 @@ function ProductModal({
         stock: Number(form.stock || 0),
         cost: Number(form.cost || 0),
         sellingPrice: Number(form.sellingPrice || 0),
-        imageUrl: form.imageUrl.trim(),
+        imageUrls: photos,
         description: form.description.trim(),
         isActive: form.isActive,
       };
@@ -163,14 +195,14 @@ function ProductModal({
       if (productId) setSavedId(productId);
       const addedToExisting = data?.addedToExisting === true;
 
-      if (file && productId && !addedToExisting) {
+      if (newPhotos.length && productId && !addedToExisting) {
         const fd = new FormData();
-        fd.append("file", file);
+        newPhotos.forEach((p) => fd.append("files", p.file));
         const up = await fetch(`/api/admin/products/${productId}/image`, { method: "POST", body: fd });
         const upData = await up.json().catch(() => ({}));
         if (!up.ok) {
           setError(
-            `The product was saved, but the photo did not upload: ${upData.error || "please try again."}`,
+            `The product was saved, but the photos did not upload: ${upData.error || "please try again."}`,
           );
           setBusy(false);
           return;
@@ -179,9 +211,9 @@ function ProductModal({
       onSaved(
         data?.message ||
           (product || savedId
-            ? `Saved changes to ${payload.name}${file ? " and updated its photo" : ""}.`
+            ? `Saved changes to ${payload.name}${newPhotos.length ? " and updated its photos" : ""}.`
             : addedToExisting
-              ? `Added ${payload.stock} units to existing ${payload.name} stock.${file ? " Existing product details and photo were kept; edit the product to change its photo." : ""}`
+              ? `Added ${payload.stock} units to existing ${payload.name} stock.${newPhotos.length ? " Existing product details and photos were kept; edit the product to change its photos." : ""}`
               : `Added ${payload.name} to stock.`),
       );
       onClose();
@@ -260,66 +292,93 @@ function ProductModal({
               <span className="font-bold text-navy-950">{formatAED(costValue)}</span>
             </div>
             <div className="rounded-xl border border-slate-200 p-3.5">
-              <span className="label">Product photo</span>
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                <div className="relative aspect-[4/3] w-full max-w-[200px] shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                  {preview || form.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={preview || form.imageUrl} alt="Product photo preview" className="h-full w-full object-contain" />
-                  ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-slate-400">
-                      <ImagePlus className="h-7 w-7" />
-                      <span className="text-[11px] font-semibold">No photo yet</span>
-                    </div>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1 space-y-2.5">
-                  <div className="flex flex-wrap gap-2">
-                    <label className="btn-outline btn-sm cursor-pointer">
-                      <ImagePlus className="h-3.5 w-3.5" />
-                      {preview || form.imageUrl ? "Change photo" : "Upload photo"}
-                      <input
-                        ref={fileInput}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                        onChange={choosePhoto}
-                        className="sr-only"
-                        aria-label="Upload product photo"
-                      />
-                    </label>
-                    {(preview || form.imageUrl) && (
-                      <button type="button" onClick={removePhoto} className="btn-outline btn-sm text-rose-600 hover:border-rose-300 hover:text-rose-700">
-                        <Trash2 className="h-3.5 w-3.5" /> Remove photo
-                      </button>
-                    )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="label !mb-0">Product photos</span>
+                <span className="text-[11px] text-slate-400">{photoCount}/{MAX_PHOTOS}</span>
+              </div>
+              {photoCount === 0 && product?.imageUrl && (
+                <div className="mt-2 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                  <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={product.imageUrl} alt="Automatic product photo" className="h-full w-full object-contain" />
                   </div>
-                  <p className="text-[11px] leading-relaxed text-slate-400">
-                    JPG, PNG, WEBP, GIF or AVIF, up to 5 MB. The photo shows on the public Explore and product pages after you save.
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Automatic model photo. Add your own photos to replace it. With more than one photo, the shop changes them automatically every 3 seconds.
                   </p>
-                  <div>
-                    <label className="label !mb-1 !text-[11px]" htmlFor="p-image">Or paste an image link (optional)</label>
-                    <input
-                      id="p-image"
-                      className="input !py-1.5 text-[13px]"
-                      value={form.imageUrl}
-                      onChange={(e) => {
-                        set("imageUrl", e.target.value);
-                        if (file) {
-                          setFile(null);
-                          setPreview("");
-                          if (fileInput.current) fileInput.current.value = "";
-                        }
-                      }}
-                      placeholder="https://… or /images/photo.jpg"
-                      maxLength={500}
-                    />
-                  </div>
-                  {file && (
-                    <p className="text-[11px] font-semibold text-emerald-700">
-                      Selected: {file.name} ({Math.ceil(file.size / 1024)} KB). It uploads when you save.
-                    </p>
-                  )}
                 </div>
+              )}
+              {photoCount > 0 && (
+                <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {photos.map((url) => (
+                    <div key={url} className="relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={url} alt="Product photo" className="h-full w-full object-contain" />
+                      <button
+                        type="button"
+                        onClick={() => removePhoto(url)}
+                        className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-white/90 text-rose-600 shadow-sm transition hover:bg-rose-500 hover:text-white"
+                        aria-label="Remove photo"
+                        title="Remove photo"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  {newPhotos.map((p, i) => (
+                    <div key={p.preview} className="relative aspect-square overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/40">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.preview} alt="New product photo" className="h-full w-full object-contain" />
+                      <button
+                        type="button"
+                        onClick={() => removeNewPhoto(i)}
+                        className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-white/90 text-rose-600 shadow-sm transition hover:bg-rose-500 hover:text-white"
+                        aria-label="Remove new photo"
+                        title="Remove photo"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label className="btn-outline btn-sm cursor-pointer">
+                  <ImagePlus className="h-3.5 w-3.5" /> Add photos
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                    multiple
+                    onChange={choosePhotos}
+                    className="sr-only"
+                    aria-label="Upload product photos"
+                  />
+                </label>
+                {newPhotos.length > 0 && (
+                  <span className="text-[11px] font-semibold text-emerald-700">
+                    {newPhotos.length} new photo{newPhotos.length === 1 ? "" : "s"} upload when you save.
+                  </span>
+                )}
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+                Add one or more photos. The shop changes them automatically every 3 seconds. JPG, PNG, WEBP, GIF or AVIF, up to 5 MB each, up to {MAX_PHOTOS} photos. The first photo is the main one.
+              </p>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="p-image"
+                  className="input !py-1.5 text-[13px]"
+                  value={linkInput}
+                  onChange={(e) => setLinkInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addPhotoLink();
+                    }
+                  }}
+                  placeholder="Or paste an image link (https://… or /images/photo.jpg)"
+                  maxLength={500}
+                />
+                <button type="button" onClick={addPhotoLink} className="btn-outline btn-sm shrink-0">Add link</button>
               </div>
             </div>
             <div>
@@ -344,7 +403,7 @@ function ProductModal({
             <button type="button" onClick={onClose} className="btn-outline">Cancel</button>
             <button type="submit" disabled={busy} className="btn-primary">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              {busy ? (file ? "Saving and uploading photo…" : "Saving…") : product ? "Save changes" : "Add product"}
+              {busy ? (newPhotos.length ? "Saving and uploading photos…" : "Saving…") : product ? "Save changes" : "Add product"}
             </button>
           </div>
         </form>

@@ -13,6 +13,7 @@ import {
   Package,
   PlusCircle,
   Store,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -101,7 +102,10 @@ export default function AdminShell({
             <p className="truncate text-[11px] text-white/45">@{user.username} · Admin</p>
           </div>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <Link href="/account" className="mt-3 flex items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2 py-2 text-[11px] font-bold text-white/80 transition hover:bg-white/20 hover:text-white">
+          <UserRound className="h-3.5 w-3.5" /> My account &amp; profile
+        </Link>
+        <div className="mt-2 grid grid-cols-2 gap-2">
           <Link href="/" className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2 py-2 text-[11px] font-bold text-white/80 transition hover:bg-white/20 hover:text-white">
             <Store className="h-3.5 w-3.5" /> Shop
           </Link>

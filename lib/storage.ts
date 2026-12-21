@@ -32,6 +32,9 @@ export const IMAGE_TYPES: Record<string, string> = {
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+/** Most photos one product can keep in its auto-rotating gallery. */
+export const MAX_PRODUCT_IMAGES = 12;
+
 export const IMAGE_URL_PREFIX = "/api/images/";
 
 export function imageKeyFromUrl(url: string): string | null {

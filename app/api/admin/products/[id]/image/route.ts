@@ -1,13 +1,14 @@
 import { getAdminUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { fail, ok } from "@/lib/http";
-import { getProductRow, toAdminProduct, type ProductRow } from "@/lib/products";
+import { getProductRow, storedImagesFor, toAdminProduct, type ProductRow } from "@/lib/products";
 import {
   detectImageType,
   getFileBucket,
   IMAGE_TYPES,
   imageKeyFromUrl,
   MAX_IMAGE_BYTES,
+  MAX_PRODUCT_IMAGES,
 } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -33,51 +34,69 @@ export async function POST(req: Request, ctx: Ctx) {
   const bucket = getFileBucket();
   if (!bucket) return fail("Photo storage is not ready. Please try again later.", 503);
 
-  let file: FormDataEntryValue | null = null;
+  let rawFiles: FormDataEntryValue[] = [];
   try {
     const form = await req.formData();
-    file = form.get("file");
+    rawFiles = [...form.getAll("files"), ...form.getAll("file")];
   } catch {
-    return fail("Choose a photo to upload.");
+    return fail("Choose photos to upload.");
   }
-  if (!(file instanceof File)) return fail("Choose a photo to upload.");
-  if (file.size === 0) return fail("The photo file is empty.");
-  if (file.size > MAX_IMAGE_BYTES) return fail("The photo is too large. Use a photo under 5 MB.");
+  const files = rawFiles.filter((f): f is File => f instanceof File && f.size > 0);
+  if (!files.length) return fail("Choose at least one photo to upload.");
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const contentType = detectImageType(bytes);
-  if (!contentType || !IMAGE_TYPES[contentType]) {
-    return fail("Only JPG, PNG, WEBP, GIF or AVIF photos are supported.");
+  const existingImages = storedImagesFor(existing);
+  if (existingImages.length + files.length > MAX_PRODUCT_IMAGES) {
+    return fail(`You can keep up to ${MAX_PRODUCT_IMAGES} photos for one product.`);
   }
-  const ext = IMAGE_TYPES[contentType];
-  const key = `products/${existing.id}/${crypto.randomUUID()}.${ext}`;
 
+  const prepared: { bytes: Uint8Array; contentType: string; ext: string }[] = [];
+  for (const file of files) {
+    if (file.size > MAX_IMAGE_BYTES) {
+      return fail(`"${file.name}" is too large. Use photos under 5 MB each.`);
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const contentType = detectImageType(bytes);
+    if (!contentType || !IMAGE_TYPES[contentType]) {
+      return fail(`"${file.name}" is not a supported photo. Use JPG, PNG, WEBP, GIF or AVIF.`);
+    }
+    prepared.push({ bytes, contentType, ext: IMAGE_TYPES[contentType] });
+  }
+
+  const uploadedKeys: string[] = [];
+  const uploadedUrls: string[] = [];
   try {
-    await bucket.put(key, bytes, { httpMetadata: { contentType } });
-    const previous = existing.image_url;
-    if (previous && previous !== `/api/images/${key}`) await deleteStoredImage(bucket, previous);
+    for (const item of prepared) {
+      const key = `products/${existing.id}/${crypto.randomUUID()}.${item.ext}`;
+      await bucket.put(key, item.bytes, { httpMetadata: { contentType: item.contentType } });
+      uploadedKeys.push(key);
+      uploadedUrls.push(`/api/images/${key}`);
+    }
 
+    const next = [...existingImages, ...uploadedUrls];
     const db = await getDb();
     await db.run(
-      "UPDATE products SET image_url = ?, updated_at = datetime('now') WHERE id = ?",
-      `/api/images/${key}`,
+      "UPDATE products SET image_url = ?, images = ?, updated_at = datetime('now') WHERE id = ?",
+      next[0] || "",
+      JSON.stringify(next.slice(1)),
       existing.id,
     );
     const updated = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", existing.id);
     if (!updated) return fail("Product not found.", 404);
-    return ok({ product: toAdminProduct(updated) });
+    return ok({ product: toAdminProduct(updated), uploaded: uploadedUrls.length });
   } catch (err) {
     console.error("upload product photo failed", err);
-    try {
-      await bucket.delete(key);
-    } catch {
-      // ignore cleanup errors
+    for (const key of uploadedKeys) {
+      try {
+        await bucket.delete(key);
+      } catch {
+        // ignore cleanup errors
+      }
     }
-    return fail("Could not save the photo. Please try again.", 500);
+    return fail("Could not save the photos. Please try again.", 500);
   }
 }
 
-export async function DELETE(_req: Request, ctx: Ctx) {
+export async function DELETE(req: Request, ctx: Ctx) {
   const user = await getAdminUser();
   if (!user) return fail("Admin sign-in required.", 401);
 
@@ -85,12 +104,22 @@ export async function DELETE(_req: Request, ctx: Ctx) {
   const existing = await getProductRow(Number(id));
   if (!existing) return fail("Product not found.", 404);
 
+  const target = new URL(req.url).searchParams.get("url");
+  const existingImages = storedImagesFor(existing);
+  const removed = target ? existingImages.filter((u) => u === target) : existingImages;
+  if (target && !removed.length) {
+    return ok({ product: toAdminProduct(existing) });
+  }
+  const next = target ? existingImages.filter((u) => u !== target) : [];
+
   try {
     const bucket = getFileBucket();
-    if (existing.image_url) await deleteStoredImage(bucket, existing.image_url);
+    for (const url of removed) await deleteStoredImage(bucket, url);
     const db = await getDb();
     await db.run(
-      "UPDATE products SET image_url = '', updated_at = datetime('now') WHERE id = ?",
+      "UPDATE products SET image_url = ?, images = ?, updated_at = datetime('now') WHERE id = ?",
+      next[0] || "",
+      JSON.stringify(next.slice(1)),
       existing.id,
     );
     const updated = await db.get<ProductRow>("SELECT * FROM products WHERE id = ?", existing.id);

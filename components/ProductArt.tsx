@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import {
   BatteryCharging,
   Car,
@@ -51,23 +54,85 @@ export default function ProductArt({
   size = "md",
   className = "",
 }: {
-  product: { category: string; brand: string; name: string; imageUrl?: string };
+  product: { category: string; brand: string; name: string; imageUrl?: string; images?: string[] };
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
-  const cat: CategoryDef = CATEGORY_MAP[product.category] ?? CATEGORY_MAP.accessories;
-  const theme = brandTheme(product.brand);
-  const watermark = theme.mark || product.brand;
+  const gallery: string[] = [];
+  for (const url of [...(product.images || []), product.imageUrl || ""]) {
+    if (url && !gallery.includes(url)) gallery.push(url);
+  }
+  const galleryKey = gallery.join("|");
+  const [index, setIndex] = useState(0);
 
-  if (product.imageUrl) {
+  useEffect(() => {
+    setIndex(0);
+  }, [galleryKey]);
+
+  useEffect(() => {
+    if (gallery.length < 2) return;
+    const timer = setInterval(() => {
+      setIndex((i) => (i + 1) % gallery.length);
+    }, 3000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [galleryKey]);
+
+  if (gallery.length > 0) {
+    const current = Math.min(index, gallery.length - 1);
     return (
       <div className={`relative h-full w-full overflow-hidden bg-white ${className}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={product.imageUrl} alt={product.name} className="h-full w-full object-contain" loading="lazy" />
+        {gallery.map((src, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={`${src}-${i}`}
+            src={src}
+            alt={product.name}
+            className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
+              i === current ? "opacity-100" : "opacity-0"
+            }`}
+            loading={i === 0 ? "eager" : "lazy"}
+          />
+        ))}
+        {gallery.length > 1 && (
+          <span
+            className={`absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 ${
+              size === "lg" ? "bottom-3" : "bottom-2"
+            }`}
+          >
+            {gallery.map((_, i) =>
+              size === "lg" ? (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIndex(i);
+                  }}
+                  aria-label={`Show photo ${i + 1} of ${gallery.length}`}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === current ? "w-5 bg-navy-900/70" : "w-1.5 bg-navy-900/25 hover:bg-navy-900/50"
+                  }`}
+                />
+              ) : (
+                <span
+                  key={i}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === current ? "w-4 bg-navy-900/70" : "w-1.5 bg-navy-900/25"
+                  }`}
+                />
+              ),
+            )}
+          </span>
+        )}
       </div>
     );
   }
 
+  const cat: CategoryDef = CATEGORY_MAP[product.category] ?? CATEGORY_MAP.accessories;
+  const theme = brandTheme(product.brand);
+  const watermark = theme.mark || product.brand;
   const iconSize = size === "lg" ? "h-24 w-24 sm:h-28 sm:w-28" : size === "sm" ? "h-7 w-7" : "h-12 w-12 sm:h-14 sm:w-14";
 
   return (
